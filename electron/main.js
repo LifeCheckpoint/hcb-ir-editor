@@ -13,6 +13,22 @@ const isDev = process.argv.includes('--dev');
 const isMac = process.platform === 'darwin';
 
 const agentAt = process.argv.indexOf('--agent');
+
+function splitAgentArgs(raw) {
+  const out = [];
+  let cur = '';
+  let quoted = false;
+  for (const ch of String(raw || '')) {
+    if (ch === '"') quoted = !quoted;
+    else if (/\s/.test(ch) && !quoted) {
+      if (cur) out.push(cur);
+      cur = '';
+    } else cur += ch;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
 if (agentAt >= 0) {
   const { spawnSync } = require('node:child_process');
   const cli = app.isPackaged
@@ -29,7 +45,9 @@ if (agentAt >= 0) {
       ? path.join(process.resourcesPath, 'agent', 'skill')
       : path.join(__dirname, '..', 'skills', 'hcb-ir-editor'),
   });
-  const child = spawnSync(process.execPath, [cli].concat(process.argv.slice(agentAt + 1)), {
+  const directArgs = process.argv.slice(agentAt + 1);
+  const envArgs = process.env.HCB_AGENT_ARGS ? splitAgentArgs(process.env.HCB_AGENT_ARGS) : [];
+  const child = spawnSync(process.execPath, [cli].concat(directArgs.length ? directArgs : envArgs), {
     env,
     stdio: 'inherit',
     windowsHide: true,
