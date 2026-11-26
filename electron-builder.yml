@@ -1,4 +1,4 @@
-﻿appId: com.lifecheckpoint.hcb-ir-editor
+appId: com.lifecheckpoint.hcb-ir-editor
 productName: hcb-ir-editor
 copyright: Copyright © 2026 LifeCheckpoint
 directories:
@@ -19,6 +19,7 @@ asarUnpack:
   - electron/scan-worker.js
   - electron/scan.js
 win:
+  icon: build/icon.ico
   target:
     - target: nsis
       arch:
@@ -29,6 +30,8 @@ win:
   artifactName: ${productName}-${version}-${arch}.${ext}
 nsis:
   oneClick: false
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
   perMachine: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true

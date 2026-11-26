@@ -301,6 +301,7 @@ function createWindow() {
     show: false,
     backgroundColor: '#f7f6f3',
     title: 'hcb-ir-editor',
+    icon: path.join(__dirname, '..', 'src', 'assets', 'app-icon.png'),
     titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
     trafficLightPosition: isMac ? { x: 16, y: 15 } : undefined,
     titleBarOverlay: isMac
