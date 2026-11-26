@@ -12,6 +12,34 @@ app.setName('hcb-ir-editor');
 const isDev = process.argv.includes('--dev');
 const isMac = process.platform === 'darwin';
 
+const agentAt = process.argv.indexOf('--agent');
+if (agentAt >= 0) {
+  const { spawnSync } = require('node:child_process');
+  const cli = app.isPackaged
+    ? path.join(process.resourcesPath, 'agent', 'cli', 'bin', 'hcb.cjs')
+    : path.join(__dirname, '..', 'bin', 'hcb.cjs');
+  if (!fs.existsSync(cli)) {
+    console.error('找不到 Agent CLI：' + cli);
+    process.exit(127);
+  }
+  const env = Object.assign({}, process.env, {
+    ELECTRON_RUN_AS_NODE: '1',
+    HCB_APP_EXE: process.execPath,
+    HCB_AGENT_DOCS: app.isPackaged
+      ? path.join(process.resourcesPath, 'agent', 'skill')
+      : path.join(__dirname, '..', 'skills', 'hcb-ir-editor'),
+  });
+  const child = spawnSync(process.execPath, [cli].concat(process.argv.slice(agentAt + 1)), {
+    env,
+    stdio: 'inherit',
+    windowsHide: true,
+  });
+  process.exit(child.status == null ? 1 : child.status);
+}
+
+const agentRenderAt = process.argv.indexOf('--agent-render');
+const agentRenderRequest = process.env.HCB_AGENT_RENDER || '';
+
 // 只允许解扫描过的目录里的文件
 const roots = new Set();
 
@@ -356,7 +384,58 @@ if (isMac) {
   Menu.setApplicationMenu(null);
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  if (agentRenderAt >= 0 || agentRenderRequest) {
+    let request = null;
+    if (agentRenderRequest) {
+      try {
+        request = JSON.parse(fs.readFileSync(agentRenderRequest, 'utf8'));
+      } catch (err) {
+        console.error('读不到 Agent 渲染请求：' + String(err.message || err));
+        app.exit(1);
+        return;
+      }
+    }
+    const argv = agentRenderAt >= 0 ? process.argv.slice(agentRenderAt + 1) : [];
+    const value = (name, fallback) => {
+      const at = argv.indexOf('--' + name);
+      return at >= 0 && at + 1 < argv.length ? argv[at + 1] : fallback;
+    };
+    const resultFile = request ? request.resultFile : value('result');
+    try {
+      const { render } = require('./agent-render');
+      const result = await render({
+        projectFile: request ? request.projectFile : argv[0],
+        outFile: request ? request.outFile : value('out'),
+        width: request ? request.width : value('width', '1280'),
+        blockId: request ? request.blockId : value('block'),
+        sceneId: request ? request.sceneId : value('scene'),
+        asset: request ? request.asset : value('target-resource'),
+      });
+      if (resultFile) fs.writeFileSync(resultFile, JSON.stringify(result, null, 2), 'utf8');
+      if (agentRenderRequest) {
+        try {
+          fs.unlinkSync(agentRenderRequest);
+        } catch (_) {}
+      }
+      app.exit(0);
+    } catch (err) {
+      const payload = { ok: false, message: String((err && err.message) || err) };
+      if (resultFile) {
+        try {
+          fs.writeFileSync(resultFile, JSON.stringify(payload, null, 2), 'utf8');
+        } catch (_) {}
+      }
+      if (agentRenderRequest) {
+        try {
+          fs.unlinkSync(agentRenderRequest);
+        } catch (_) {}
+      }
+      console.error(payload.message);
+      app.exit(1);
+    }
+    return;
+  }
   createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

@@ -19,11 +19,9 @@ description: 用 hcb CLI 读取、校验、编辑并预览 hcb-ir-editor 的 .hc
 
 命令入口：
 
-```bash
-node bin/hcb.cjs --help
-```
-
-如果项目已经通过 npm link 安装了 `hcb`，可以直接用 `hcb`。
+- 源码仓库：`node bin/hcb.cjs`
+- 安装版：安装目录的 `hcb.cmd`（等价于 `hcb-ir-editor.exe --agent`）
+- 先运行 `hcb docs --json` 拿到本机 skill/reference 路径；用宿主已有的 read 工具读取
 
 ## 标准闭环
 

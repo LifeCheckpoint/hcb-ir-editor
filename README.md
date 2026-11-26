@@ -321,7 +321,15 @@ zlib 流
 
 ## Agent CLI
 
-仓库给 Agent 准备了一套 CLI + skill，不依赖 UI 自动化：
+仓库给 Agent 准备了一套 CLI + skill，不依赖 UI 自动化。
+
+源码运行：
+
+```bash
+node bin/hcb.cjs outline project.hcbproj --json
+```
+
+安装版：安装目录里的 `hcb.cmd`（等价于 `hcb-ir-editor.exe --agent`）；CLI 和 skill 在 `resources/agent/` 下，`hcb docs --json` 会返回实际路径。
 
 ```bash
 node bin/hcb.cjs outline project.hcbproj --json

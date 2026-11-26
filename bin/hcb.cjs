@@ -655,12 +655,54 @@ function renderCommand(project, args) {
   const script = path.join(ROOT, 'tools', 'hcb-render.cjs');
   const env = Object.assign({}, process.env);
   delete env.ELECTRON_RUN_AS_NODE;
-  const target = args.asset ? ['--asset', args.asset] : args.block ? ['--block', args.block] : ['--scene', args.scene];
+  let renderProject = project.file;
+  let tempProject = null;
+  let blockArg = args.block;
+  if (args.asset) {
+    const parts = String(args.asset).split(':');
+    const kind = parts.shift();
+    let block;
+    if (kind === 'bg') block = { id: '_asset', type: 'bg', data: { id: parts[0] } };
+    else if (kind === 'cg') block = { id: '_asset', type: 'cg', data: { name: parts.join(':') } };
+    else if (kind === 'sprite') {
+      block = {
+        id: '_asset',
+        type: 'bs',
+        data: {
+          cha: parts[0], pose: parts[1] || '1', cloth: parts[2] || '0', face: parts[3] || '0',
+          l: parts[4] || '1', pos: 'm', z: '1600', x: '0', y: '0', lyr: '1',
+        },
+      };
+    } else fail(EXIT.USAGE, '不支持的 asset 类型：' + kind);
+    const clone = JSON.parse(JSON.stringify(project.data));
+    clone.story = {
+      chapters: [{ id: '_asset', title: 'asset', scenes: [{ id: '_asset', title: 'asset', blocks: [block] }] }],
+    };
+    tempProject = path.join(require('node:os').tmpdir(), 'hcb-asset-' + process.pid + '-' + Date.now() + '.hcbproj');
+    fs.writeFileSync(tempProject, JSON.stringify(clone, null, 2) + '\n');
+    renderProject = tempProject;
+    blockArg = '_asset';
+  }
+  const target = args.scene ? ['--scene', args.scene] : ['--block', blockArg];
   const appExe = process.env.HCB_APP_EXE;
   const command = appExe || electronPath;
-  const commandArgs = appExe
-    ? ['--agent-render', project.file, '--result', resultFile, '--out', path.resolve(args.out), '--width', String(args.width || 1280), ...target]
-    : [script, project.file, '--result', resultFile, '--out', path.resolve(args.out), '--width', String(args.width || 1280), ...target];
+  let commandArgs;
+  let requestFile = null;
+  if (appExe) {
+    requestFile = path.join(require('node:os').tmpdir(), 'hcb-render-req-' + process.pid + '-' + Date.now() + '.json');
+    fs.writeFileSync(requestFile, JSON.stringify({
+      projectFile: renderProject,
+      resultFile,
+      outFile: path.resolve(args.out),
+      width: String(args.width || 1280),
+      blockId: args.scene ? '' : blockArg,
+      sceneId: args.scene ? args.scene : '',
+    }));
+    env.HCB_AGENT_RENDER = requestFile;
+    commandArgs = ['--user-data-dir=' + path.join(require('node:os').tmpdir(), 'hcb-agent-render-profile-' + process.pid)];
+  } else {
+    commandArgs = [script, renderProject, '--result', resultFile, '--out', path.resolve(args.out), '--width', String(args.width || 1280), ...target];
+  }
   const child = spawnSync(
     command,
     commandArgs,
@@ -673,9 +715,20 @@ function renderCommand(project, args) {
   try {
     fs.unlinkSync(resultFile);
   } catch (_) {}
+  if (requestFile) {
+    try {
+      fs.unlinkSync(requestFile);
+    } catch (_) {}
+  }
+  if (tempProject) {
+    try {
+      fs.unlinkSync(tempProject);
+    } catch (_) {}
+  }
   if (child.status !== 0 || !result || !result.ok) {
     fail(EXIT.RENDER, '预览渲染失败', result || { status: child.status });
   }
+  if (args.asset) result.asset = args.asset;
   return result;
 }
 

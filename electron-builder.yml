@@ -3,6 +3,26 @@ productName: hcb-ir-editor
 copyright: Copyright © 2026 LifeCheckpoint
 directories:
   output: dist
+extraFiles:
+  - from: build/hcb.cmd
+    to: hcb.cmd
+extraResources:
+  - from: skills/hcb-ir-editor
+    to: agent/skill
+  - from: bin
+    to: agent/cli/bin
+  - from: tools/hcb-types.cjs
+    to: agent/cli/tools/hcb-types.cjs
+  - from: src/dsl.js
+    to: agent/cli/src/dsl.js
+  - from: src/app/core.js
+    to: agent/cli/src/app/core.js
+  - from: src/app/types.js
+    to: agent/cli/src/app/types.js
+  - from: electron/scan.js
+    to: agent/cli/electron/scan.js
+  - from: build/agent-package.json
+    to: agent/cli/package.json
 files:
   - electron/**/*
   - src/**/*
