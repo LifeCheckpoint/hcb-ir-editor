@@ -45,13 +45,19 @@ node bin/hcb.cjs --help
 hcb outline <project> --json
 hcb scene <project> --id <sceneId> [--data] [--limit 200] [--cursor 0] --json
 hcb find <project> [--type dia] [--text 关键词] [--speaker 名字] [--limit 50] --json
+hcb assets <project> list --kind bg|cg|sprite [--limit 100] --json
+hcb assets <project> inspect <bg:id|cg:name|sprite:cha:pose:cloth> --json
 hcb apply <project> --patch <patch.json|-> [--dry-run] --json
 hcb validate <project> --json
 hcb render <project> --block <blockId> --out preview.png [--width 1280] --json
 hcb render <project> --scene <sceneId> --out preview.png [--width 1280] --json
+hcb render <project> --asset bg:500 --out preview.png --json
+hcb render <project> --asset sprite:3:1:0:12 --out preview.png --json
+hcb docs --json
 ```
 
 `apply` 是唯一写入口；它用临时文件 + rename 原子替换。失败不会改项目文件。
+`assets` 只列出元数据；要看资源本身用 `render --asset`，然后由宿主的图片工具查看 PNG。
 
 ## 编辑前
 

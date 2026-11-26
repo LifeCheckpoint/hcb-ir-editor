@@ -14,6 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
+const { scanDirectory } = require(path.join(__dirname, '..', 'electron', 'scan.js'));
 
 const ROOT = path.join(__dirname, '..');
 require(path.join(ROOT, 'src', 'dsl.js'));
@@ -35,8 +36,12 @@ function usage() {
 
   hcb apply <project.hcbproj> --patch <patch.json|-> [--dry-run] [--json]
   hcb validate <project.hcbproj> [--json]
+  hcb assets <project.hcbproj> list --kind bg|cg|sprite [--limit 100] [--json]
+  hcb assets <project.hcbproj> inspect <bg:id|cg:name|sprite:cha:pose:cloth> [--json]
   hcb render <project.hcbproj> --block <blockId> --out <preview.png> [--width 1280] [--json]
   hcb render <project.hcbproj> --scene <sceneId> --out <preview.png> [--width 1280] [--json]
+  hcb render <project.hcbproj> --asset bg:500|cg:CG01|sprite:3:1:0 --out <preview.png> [--json]
+  hcb docs [--json]
 
 说明：
   - project 是 .hcbproj；patch 是 JSON，格式见 skills/hcb-ir-editor/references/patch.md
@@ -502,17 +507,157 @@ function applyPatch(project, patch, dryRun) {
   };
 }
 
+function assetsCommand(project, args) {
+  const kind = String(args.kind || '').toLowerCase();
+  if (!['bg', 'cg', 'sprite'].includes(kind)) fail(EXIT.USAGE, 'assets list 需要 --kind bg|cg|sprite');
+  const mapping = project.data.mapping && project.data.mapping.data;
+  if (!mapping) fail(EXIT.BAD_PROJECT, '项目没有 mapping，无法列出资源');
+  const root = project.data.game && project.data.game.root;
+  let entries = new Map();
+  if (root) {
+    try {
+      const scan = scanDirectory(root);
+      (scan.archives || []).forEach((archive) => {
+        (archive.entries || []).forEach((entry) => {
+          if (entry.name) entries.set(entry.name, entry);
+        });
+      });
+    } catch (err) {
+      fail(EXIT.BAD_PROJECT, '扫描资源失败：' + String(err.message || err));
+    }
+  }
+  const rows = mapping[kind] || [];
+  const items = rows.slice(0, Math.max(1, Math.min(500, Number(args.limit) || 100))).map((row) => {
+    if (kind === 'bg') {
+      const entry = entries.get(row.file);
+      return {
+        id: String(row.no),
+        name: row.name,
+        file: row.file,
+        available: !!entry,
+        width: entry && entry.w,
+        height: entry && entry.h,
+        path: entry && entry.path,
+        offset: entry && { x: entry.offsetX, y: entry.offsetY },
+        pivot: entry && { x: entry.pivotX, y: entry.pivotY },
+      };
+    }
+    if (kind === 'cg') {
+      const entry = entries.get(row.name);
+      return {
+        id: String(row.name),
+        name: row.name,
+        file: row.name,
+        available: !!entry,
+        width: entry && entry.w,
+        height: entry && entry.h,
+        path: entry && entry.path,
+      };
+    }
+    const body = entries.get(row.body);
+    const sheet = entries.get(row.sheet);
+    return {
+      id: `${row.bs}/${row.pose}/${row.cloth}`,
+      bs: row.bs,
+      cha: row.cha,
+      pose: row.pose,
+      cloth: row.cloth,
+      poseName: row.pose_name,
+      clothName: row.cloth_name,
+      body: row.body,
+      sheet: row.sheet,
+      faces: row.faces,
+      available: !!body,
+      width: body && body.w,
+      height: body && body.h,
+      path: body && body.path,
+      sheetAvailable: !!sheet,
+    };
+  });
+  return {
+    ok: true,
+    revision: project.rev,
+    kind,
+    root,
+    total: rows.length,
+    items,
+  };
+}
+
+function assetInspect(project, spec) {
+  const parts = String(spec || '').split(':');
+  const kind = String(parts.shift() || '').toLowerCase();
+  if (!['bg', 'cg', 'sprite'].includes(kind) || !parts.length) {
+    fail(EXIT.USAGE, 'assets inspect 需要 bg:<id>、cg:<name> 或 sprite:<cha>:<pose>:<cloth>');
+  }
+  const mapping = project.data.mapping && project.data.mapping.data;
+  if (!mapping) fail(EXIT.BAD_PROJECT, '项目没有 mapping');
+  let row = null;
+  if (kind === 'bg') row = (mapping.bg || []).find((r) => String(r.no) === String(parts[0]));
+  if (kind === 'cg') row = (mapping.cg || []).find((r) => String(r.name) === String(parts[0]));
+  if (kind === 'sprite') {
+    row = (mapping.sprite || []).find(
+      (r) => String(r.bs) === String(parts[0]) && String(r.pose) === String(parts[1]) && String(r.cloth) === String(parts[2])
+    );
+  }
+  if (!row) fail(EXIT.BAD_PROJECT, `mapping 里找不到资源 ${spec}`);
+  const root = project.data.game && project.data.game.root;
+  let entry = null;
+  let sheet = null;
+  if (root) {
+    try {
+      const scan = scanDirectory(root);
+      const entries = new Map();
+      (scan.archives || []).forEach((archive) => (archive.entries || []).forEach((e) => entries.set(e.name, e)));
+      entry = entries.get(kind === 'bg' ? row.file : kind === 'cg' ? row.name : row.body) || null;
+      if (kind === 'sprite') sheet = entries.get(row.sheet) || null;
+    } catch (_) {}
+  }
+  return {
+    ok: true,
+    revision: project.rev,
+    kind,
+    row,
+    body: entry,
+    sheet,
+    available: !!entry,
+  };
+}
+
+function docsCommand() {
+  const candidates = [
+    process.env.HCB_AGENT_DOCS,
+    path.join(ROOT, 'skills', 'hcb-ir-editor'),
+    path.join(process.resourcesPath || '', 'agent', 'skills', 'hcb-ir-editor'),
+  ].filter(Boolean);
+  const base = candidates.find((dir) => fs.existsSync(path.join(dir, 'SKILL.md')));
+  if (!base) fail(EXIT.USAGE, '找不到 Agent skill 文档', { candidates });
+  const refs = ['cli', 'dsl', 'patch', 'project-model', 'recipes'];
+  const references = {};
+  refs.forEach((name) => {
+    const file = path.join(base, 'references', name + '.md');
+    if (fs.existsSync(file)) references[name] = file;
+  });
+  return {
+    ok: true,
+    version: require(path.join(ROOT, 'package.json')).version,
+    skill: path.join(base, 'SKILL.md'),
+    references,
+  };
+}
+
 function renderCommand(project, args) {
-  if (!args.block && !args.scene) fail(EXIT.USAGE, 'render 需要 --block 或 --scene');
+  if (!args.block && !args.scene && !args.asset) fail(EXIT.USAGE, 'render 需要 --block、--scene 或 --asset');
   if (!args.out) fail(EXIT.USAGE, 'render 需要 --out');
   const resultFile = path.join(require('node:os').tmpdir(), 'hcb-render-' + process.pid + '-' + Date.now() + '.json');
   const electronPath = require('electron');
   const script = path.join(ROOT, 'tools', 'hcb-render.cjs');
   const env = Object.assign({}, process.env);
   delete env.ELECTRON_RUN_AS_NODE;
+  const target = args.asset ? ['--asset', args.asset] : args.block ? ['--block', args.block] : ['--scene', args.scene];
   const child = spawnSync(
     electronPath,
-    [script, project.file, '--result', resultFile, '--out', path.resolve(args.out), '--width', String(args.width || 1280), ...(args.block ? ['--block', args.block] : ['--scene', args.scene])],
+    [script, project.file, '--result', resultFile, '--out', path.resolve(args.out), '--width', String(args.width || 1280), ...target],
     { stdio: 'inherit', windowsHide: true, env }
   );
   let result = null;
@@ -535,24 +680,33 @@ function main() {
     process.exit(args.help ? EXIT.OK : EXIT.USAGE);
   }
   const cmd = args._[0];
-  const projectFile = args._[1];
-  if (!projectFile) fail(EXIT.USAGE, '缺少 project.hcbproj');
-  const project = loadProject(path.resolve(projectFile));
   let result;
-  if (cmd === 'outline') result = outline(project);
-  else if (cmd === 'scene') result = scenePayload(project, args.id, args);
-  else if (cmd === 'find') result = findCommand(project, args);
-  else if (cmd === 'validate') result = validate(project);
-  else if (cmd === 'render') result = renderCommand(project, args);
-  else if (cmd === 'apply') {
-    let patch;
-    try {
-      patch = args.patch === '-' ? JSON.parse(fs.readFileSync(0, 'utf8')) : JSON.parse(fs.readFileSync(args.patch, 'utf8'));
-    } catch (err) {
-      fail(EXIT.BAD_PATCH, '读不到或解析不了 patch', { error: String(err.message || err) });
-    }
-    result = applyPatch(project, patch, args['dry-run']);
-  } else fail(EXIT.USAGE, `未知命令：${cmd}`);
+  if (cmd === 'docs') {
+    result = docsCommand();
+  } else {
+    const projectFile = args._[1];
+    if (!projectFile) fail(EXIT.USAGE, '缺少 project.hcbproj');
+    const project = loadProject(path.resolve(projectFile));
+    if (cmd === 'outline') result = outline(project);
+    else if (cmd === 'scene') result = scenePayload(project, args.id, args);
+    else if (cmd === 'find') result = findCommand(project, args);
+    else if (cmd === 'validate') result = validate(project);
+    else if (cmd === 'assets') {
+      const action = args._[2];
+      if (action === 'list') result = assetsCommand(project, args);
+      else if (action === 'inspect') result = assetInspect(project, args._[3]);
+      else fail(EXIT.USAGE, 'assets 需要 list 或 inspect');
+    } else if (cmd === 'render') result = renderCommand(project, args);
+    else if (cmd === 'apply') {
+      let patch;
+      try {
+        patch = args.patch === '-' ? JSON.parse(fs.readFileSync(0, 'utf8')) : JSON.parse(fs.readFileSync(args.patch, 'utf8'));
+      } catch (err) {
+        fail(EXIT.BAD_PATCH, '读不到或解析不了 patch', { error: String(err.message || err) });
+      }
+      result = applyPatch(project, patch, args['dry-run']);
+    } else fail(EXIT.USAGE, `未知命令：${cmd}`);
+  }
   process.stdout.write(JSON.stringify(result, null, args.json ? 0 : 2) + '\n');
   process.exit(result.ok === false ? EXIT.BAD_PATCH : EXIT.OK);
 }

@@ -36,6 +36,28 @@ hcb find project.hcbproj --speaker 叶月 --limit 20 --json
 
 只返回 ID、场景、类型、DSL、摘要。
 
+## assets
+
+```bash
+hcb assets project.hcbproj list --kind bg --json
+hcb assets project.hcbproj list --kind cg --json
+hcb assets project.hcbproj list --kind sprite --json
+hcb assets project.hcbproj inspect bg:500 --json
+hcb assets project.hcbproj inspect sprite:3:1:0 --json
+```
+
+`list` 返回 `id/name/available/width/height/path`；`inspect` 额外返回 HZC offset/pivot。  
+只列元数据，不返回图片；需要看图时用 `render --asset`。
+
+## docs
+
+```bash
+hcb docs --json
+```
+
+返回 skill 和 references 的绝对路径，Agent 用自己的 read 工具读取。
+
+
 ## apply
 
 ```bash
@@ -80,12 +102,16 @@ hcb validate project.hcbproj --json
 ```bash
 hcb render project.hcbproj --block b-123 --out .hcb-preview/b-123.png --width 1280 --json
 hcb render project.hcbproj --scene s04 --out .hcb-preview/s04.png --json
+hcb render project.hcbproj --asset bg:500 --out .hcb-preview/bg.png --json
+hcb render project.hcbproj --asset cg:CG01 --out .hcb-preview/cg.png --json
+hcb render project.hcbproj --asset sprite:3:1:0:12 --out .hcb-preview/sprite.png --json
 ```
 
 - 隐藏 Electron 窗口渲染，不需要打开应用。
 - `--width` 默认 1280，高度按 16:9 计算。
 - `--out` 是 PNG 文件路径；stdout 返回 `png`、`width`、`height`、`blockId`、`sceneId`、`revision`。
 - `--scene` 渲染该场景最后一个块（场景结束时的画面）；需要精确镜头时用 `--block`。
+- `--asset` 直接渲染背景/ CG / 立绘资源，不经过剧情块。
 - 渲染会使用项目里的 `game.root` 和 `mapping`；没有资源时也能出图，但内容会缺失。
 
 渲染后用宿主已有的图片查看工具看 PNG，不要假设渲染成功。

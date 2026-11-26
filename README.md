@@ -329,6 +329,9 @@ node bin/hcb.cjs scene project.hcbproj --id s04 --json
 node bin/hcb.cjs apply project.hcbproj --patch patch.json --json
 node bin/hcb.cjs validate project.hcbproj --json
 node bin/hcb.cjs render project.hcbproj --block b-123 --out preview.png --json
+node bin/hcb.cjs render project.hcbproj --asset bg:500 --out bg.png --json
+node bin/hcb.cjs assets project.hcbproj list --kind bg --json
+node bin/hcb.cjs docs --json
 ```
 
 `apply` 是唯一写入口，`--dry-run` 只算 diff 不写盘；`render` 用隐藏 Electron 输出 PNG。  

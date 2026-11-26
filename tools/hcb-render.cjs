@@ -26,6 +26,7 @@ const width = Math.max(320, Math.min(1920, Number(arg('width', 1280)) || 1280));
 const height = Math.round((width * 9) / 16);
 const blockId = arg('block');
 const sceneId = arg('scene');
+const assetSpec = arg('asset');
 
 function writeResult(value) {
   if (resultFile) fs.writeFileSync(resultFile, JSON.stringify(value, null, 2), 'utf8');
@@ -102,7 +103,38 @@ app.whenReady().then(async () => {
       await wait(500);
       let block = null;
       let hit = null;
-      if (${JSON.stringify(blockId || '')}) {
+      const asset = ${JSON.stringify(assetSpec || '')};
+      if (asset) {
+        const parts = asset.split(':');
+        const kind = parts.shift();
+        if (kind === 'bg') {
+          block = { id: '_asset_bg', type: 'bg', data: { id: parts[0] } };
+        } else if (kind === 'cg') {
+          block = { id: '_asset_cg', type: 'cg', data: { name: parts.join(':') } };
+        } else if (kind === 'sprite') {
+          const lv = parts[4] || '1';
+          block = {
+            id: '_asset_sprite',
+            type: 'bs',
+            data: {
+              cha: parts[0],
+              pose: parts[1] || '1',
+              cloth: parts[2] || '0',
+              face: parts[3] || '0',
+              l: lv,
+              pos: 'm',
+              z: '1600',
+              x: '0',
+              y: '0',
+              lyr: '1',
+            },
+          };
+        } else {
+          return { error: '不支持的 asset 类型：' + kind };
+        }
+        const scene = { id: '_asset', title: 'asset', blocks: [block] };
+        hit = { scene, block };
+      } else if (${JSON.stringify(blockId || '')}) {
         hit = listOfBlock(${JSON.stringify(blockId || '')});
         block = hit && hit.list.find((b) => b.id === ${JSON.stringify(blockId || '')});
       } else {
@@ -144,6 +176,7 @@ app.whenReady().then(async () => {
         ok: true,
         blockId: block.id,
         sceneId: scene.id,
+        asset: asset || null,
         width: ${width},
         height: ${height},
         rect: { x: 0, y: 0, width: ${width}, height: ${height} },
@@ -157,6 +190,8 @@ app.whenReady().then(async () => {
       return;
     }
     win.webContents.invalidate();
+    win.setPosition(-10000, -10000);
+    win.showInactive();
     await new Promise((r) => setTimeout(r, 250));
     const image = await win.webContents.capturePage(info.rect);
     const png = image.resize({ width, quality: 'best' }).toPNG();
