@@ -628,6 +628,7 @@ function docsCommand() {
   const candidates = [
     process.env.HCB_AGENT_DOCS,
     path.join(ROOT, 'skills', 'hcb-ir-editor'),
+    path.join(process.resourcesPath || '', 'agent', 'skill'),
     path.join(process.resourcesPath || '', 'agent', 'skills', 'hcb-ir-editor'),
   ].filter(Boolean);
   const base = candidates.find((dir) => fs.existsSync(path.join(dir, 'SKILL.md')));
@@ -650,14 +651,19 @@ function renderCommand(project, args) {
   if (!args.block && !args.scene && !args.asset) fail(EXIT.USAGE, 'render 需要 --block、--scene 或 --asset');
   if (!args.out) fail(EXIT.USAGE, 'render 需要 --out');
   const resultFile = path.join(require('node:os').tmpdir(), 'hcb-render-' + process.pid + '-' + Date.now() + '.json');
-  const electronPath = require('electron');
+  const electronPath = process.env.HCB_APP_EXE ? null : require('electron');
   const script = path.join(ROOT, 'tools', 'hcb-render.cjs');
   const env = Object.assign({}, process.env);
   delete env.ELECTRON_RUN_AS_NODE;
   const target = args.asset ? ['--asset', args.asset] : args.block ? ['--block', args.block] : ['--scene', args.scene];
+  const appExe = process.env.HCB_APP_EXE;
+  const command = appExe || electronPath;
+  const commandArgs = appExe
+    ? ['--agent-render', project.file, '--result', resultFile, '--out', path.resolve(args.out), '--width', String(args.width || 1280), ...target]
+    : [script, project.file, '--result', resultFile, '--out', path.resolve(args.out), '--width', String(args.width || 1280), ...target];
   const child = spawnSync(
-    electronPath,
-    [script, project.file, '--result', resultFile, '--out', path.resolve(args.out), '--width', String(args.width || 1280), ...target],
+    command,
+    commandArgs,
     { stdio: 'inherit', windowsHide: true, env }
   );
   let result = null;
