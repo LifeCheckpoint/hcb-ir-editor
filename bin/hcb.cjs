@@ -216,6 +216,25 @@ function outline(project) {
   };
 }
 
+function speakerMap(items) {
+  const map = new Map();
+  let speaker = '';
+  let scene = null;
+  items.forEach((item) => {
+    if (item.scene !== scene) {
+      scene = item.scene;
+      speaker = '';
+    }
+    const block = item.block;
+    if (block.type === 'cha') speaker = (block.data && (block.data.show || block.data.name)) || '';
+    else if (block.type === 'dia') {
+      map.set(block.id, speaker);
+      speaker = '';
+    }
+  });
+  return map;
+}
+
 function scenePayload(project, sceneId, opts) {
   const hit = findScene(project, sceneId);
   if (!hit) {
@@ -226,6 +245,7 @@ function scenePayload(project, sceneId, opts) {
   const source = opts.source || hit.scene.blocks;
   const items = [];
   walkBlocks(source, hit.scene, hit.chapter, items);
+  const speakers = speakerMap(items);
   const limit = Math.max(1, Math.min(1000, Number(opts.limit) || 200));
   const cursor = Math.max(0, Number(opts.cursor) || 0);
   const slice = items.slice(cursor, cursor + limit);
@@ -236,6 +256,8 @@ function scenePayload(project, sceneId, opts) {
       dsl: (codeOf(block) || []).join('\n'),
       summary: blockSummary(TYPES, block),
     };
+    if (speakers.has(block.id)) out.speaker = speakers.get(block.id);
+    if (block.type === 'cha') out.speaker = (block.data && (block.data.show || block.data.name)) || '';
     if (opts.data) out.data = block.data || {};
     if (block.extra && block.extra.length) out.extra = block.extra;
     if (blockWarn(TYPES, block)) out.warn = true;
@@ -254,21 +276,27 @@ function scenePayload(project, sceneId, opts) {
   };
 }
 
-function matches(block, args) {
+function matches(block, args, speaker) {
   if (args.type && String(block.type) !== String(args.type)) return false;
   const dsl = (codeOf(block) || []).join(' ');
   const summary = blockSummary(TYPES, block);
   if (args.text && !(dsl + ' ' + summary).includes(args.text)) return false;
-  if (args.speaker && !summary.includes(args.speaker) && !dsl.includes(args.speaker)) return false;
+  if (args.speaker && !['dia', 'cha'].includes(block.type)) return false;
+  if (args.speaker && !(speaker + ' ' + summary + ' ' + dsl).includes(args.speaker)) return false;
   return true;
 }
 
 function findCommand(project, args) {
   const limit = Math.max(1, Math.min(200, Number(args.limit) || 50));
+  const items = allBlocks(project);
+  const speakers = speakerMap(items);
   const out = [];
-  allBlocks(project).forEach((item) => {
+  items.forEach((item) => {
     if (out.length >= limit) return;
-    if (!matches(item.block, args)) return;
+    const speaker = speakers.get(item.block.id) || (item.block.type === 'cha'
+      ? (item.block.data && (item.block.data.show || item.block.data.name)) || ''
+      : '');
+    if (!matches(item.block, args, speaker)) return;
     out.push({
       id: item.block.id,
       sceneId: item.scene.id,
@@ -276,6 +304,7 @@ function findCommand(project, args) {
       type: item.block.type,
       dsl: (codeOf(item.block) || []).join('\n'),
       summary: blockSummary(TYPES, item.block),
+      speaker,
     });
   });
   return { ok: true, revision: project.rev, total: out.length, matches: out };
