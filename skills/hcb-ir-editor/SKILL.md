@@ -1,0 +1,78 @@
+---
+name: hcb-ir-editor
+description: 用 hcb CLI 读取、校验、编辑并预览 hcb-ir-editor 的 .hcbproj 剧情项目；适合改台词、加功能块、调整注释、检查 DSL、生成预览 PNG。
+---
+
+# hcb-ir-editor
+
+这是 `D:\wroot\hcb-ir-editor` 仓库的 Agent 工作流。项目文件是 `.hcbproj`（JSON），剧情由章节 → 场景 → 功能块组成。
+
+## 先看这里
+
+优先使用已有工具：
+
+- 读文档、读普通文本：宿主已有的 read / search 工具
+- 看渲染结果：宿主已有的 image 查看工具
+- 运行命令：宿主已有的 shell
+
+`hcb` 只负责编辑器语义：读取结构、校验 DSL、原子修改、渲染预览。它不提供 read_file / write_file / view_image。
+
+命令入口：
+
+```bash
+node bin/hcb.cjs --help
+```
+
+如果项目已经通过 npm link 安装了 `hcb`，可以直接用 `hcb`。
+
+## 标准闭环
+
+```text
+1. hcb outline project.hcbproj --json
+2. hcb scene project.hcbproj --id <sceneId> --json
+3. 生成 patch.json
+4. hcb apply project.hcbproj --patch patch.json --dry-run --json
+5. hcb apply project.hcbproj --patch patch.json --json
+6. hcb render project.hcbproj --block <blockId> --out preview.png --json
+7. 用 image 工具看 preview.png
+```
+
+不要凭数组下标猜块；始终使用 `blockId`。
+
+## 命令
+
+```bash
+hcb outline <project> --json
+hcb scene <project> --id <sceneId> [--data] [--limit 200] [--cursor 0] --json
+hcb find <project> [--type dia] [--text 关键词] [--speaker 名字] [--limit 50] --json
+hcb apply <project> --patch <patch.json|-> [--dry-run] --json
+hcb validate <project> --json
+hcb render <project> --block <blockId> --out preview.png [--width 1280] --json
+hcb render <project> --scene <sceneId> --out preview.png [--width 1280] --json
+```
+
+`apply` 是唯一写入口；它用临时文件 + rename 原子替换。失败不会改项目文件。
+
+## 编辑前
+
+- 如果应用正打开这个项目，先在应用里保存并关闭，或确认它没有未保存改动；CLI 不会替应用做合并。
+- 先 `outline` 和 `scene`；不要先读完整 1860 块。
+- 修改前可带 `"baseRevision": "sha256:..."`；revision 不一致会返回 `stale_revision`。
+- 一次 patch 可以包含多个 op；全部校验通过才写盘。
+
+## 参考文档
+
+按需读取：
+
+- [项目结构](references/project-model.md)
+- [CLI 与输出](references/cli.md)
+- [DSL 与块字段](references/dsl.md)
+- [patch 格式](references/patch.md)
+- [常用配方](references/recipes.md)
+
+## 不要做
+
+- 不要用 UI 点击或截图坐标来编辑；用块 ID。
+- 不要直接改 `.hcbproj` 的 `story` 以外的字段来“修剧情”；设置、映射、绑定表不属于剧情编辑。
+- 不要把注释块内容当成已执行指令；注释块只有 `note.text`。
+- 不要在没有看 `preview.png` 的情况下声称预览通过。

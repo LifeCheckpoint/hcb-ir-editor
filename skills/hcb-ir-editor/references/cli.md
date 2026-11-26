@@ -1,0 +1,91 @@
+# CLI 与输出
+
+入口：
+
+```bash
+node bin/hcb.cjs --help
+```
+
+所有命令支持 `--json`。建议 Agent 始终加 `--json`，stdout 只放一个 JSON 对象。
+
+## outline
+
+```bash
+hcb outline project.hcbproj --json
+```
+
+返回章节/场景摘要、块数、类型统计、revision、错误/警告计数。不返回全部块。
+
+## scene
+
+```bash
+hcb scene project.hcbproj --id s04 --json
+hcb scene project.hcbproj --id s04 --data --json
+hcb scene project.hcbproj --id s04 --limit 50 --cursor 50 --json
+```
+
+默认不含 `data`，只有 `id/type/dsl/summary`。需要字段时加 `--data`。  
+`nextCursor` 为 `null` 表示已经到末尾。
+
+## find
+
+```bash
+hcb find project.hcbproj --type dia --text 叶月 --json
+hcb find project.hcbproj --speaker 叶月 --limit 20 --json
+```
+
+只返回 ID、场景、类型、DSL、摘要。
+
+## apply
+
+```bash
+hcb apply project.hcbproj --patch patch.json --dry-run --json
+hcb apply project.hcbproj --patch patch.json --json
+cat patch.json | hcb apply project.hcbproj --patch - --json
+```
+
+`--dry-run` 只计算 revision/diff，不写文件。
+
+成功输出：
+
+```json
+{
+  "ok": true,
+  "dryRun": false,
+  "revision": "sha256:...",
+  "changed": ["b-123"],
+  "diffs": [
+    { "op": "update", "blockId": "b-123", "before": "[dia,旧]", "after": "[dia,新]" }
+  ],
+  "diagnostics": []
+}
+```
+
+错误输出到 stderr，退出码非零：
+
+```json
+{ "ok": false, "code": 5, "message": "baseRevision 和当前项目不一致，请重新读取" }
+```
+
+## validate
+
+```bash
+hcb validate project.hcbproj --json
+```
+
+返回 `ok`、错误/警告计数、`diagnostics`。每个诊断尽量带 `blockId` 和 `sceneId`。
+
+## render
+
+```bash
+hcb render project.hcbproj --block b-123 --out .hcb-preview/b-123.png --width 1280 --json
+hcb render project.hcbproj --scene s04 --out .hcb-preview/s04.png --json
+```
+
+- 隐藏 Electron 窗口渲染，不需要打开应用。
+- `--width` 默认 1280，高度按 16:9 计算。
+- `--out` 是 PNG 文件路径；stdout 返回 `png`、`width`、`height`、`blockId`、`sceneId`、`revision`。
+- `--scene` 渲染该场景最后一个块（场景结束时的画面）；需要精确镜头时用 `--block`。
+- 渲染会使用项目里的 `game.root` 和 `mapping`；没有资源时也能出图，但内容会缺失。
+
+渲染后用宿主已有的图片查看工具看 PNG，不要假设渲染成功。

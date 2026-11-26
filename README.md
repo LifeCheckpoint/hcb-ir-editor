@@ -319,6 +319,21 @@ zlib 流
 
 绑定随项目文件保存；`bgload` / `cgload` 在导入时自动登记，写作区以后可以显示这些名字，DSL 里仍旧写编号。
 
+## Agent CLI
+
+仓库给 Agent 准备了一套 CLI + skill，不依赖 UI 自动化：
+
+```bash
+node bin/hcb.cjs outline project.hcbproj --json
+node bin/hcb.cjs scene project.hcbproj --id s04 --json
+node bin/hcb.cjs apply project.hcbproj --patch patch.json --json
+node bin/hcb.cjs validate project.hcbproj --json
+node bin/hcb.cjs render project.hcbproj --block b-123 --out preview.png --json
+```
+
+`apply` 是唯一写入口，`--dry-run` 只算 diff 不写盘；`render` 用隐藏 Electron 输出 PNG。  
+Agent 使用说明在 [skills/hcb-ir-editor/SKILL.md](skills/hcb-ir-editor/SKILL.md)，patch 格式在 [references/patch.md](skills/hcb-ir-editor/references/patch.md)。
+
 ## 已知限制
 
 - 扫描结果只存在内存里，重启要再扫一次（项目里只记了游戏目录）
