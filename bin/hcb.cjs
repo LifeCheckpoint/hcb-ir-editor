@@ -658,6 +658,7 @@ function renderCommand(project, args) {
   let renderProject = project.file;
   let tempProject = null;
   let blockArg = args.block;
+  const appExe = process.env.HCB_APP_EXE;
   if (args.asset) {
     const parts = String(args.asset).split(':');
     const kind = parts.shift();
@@ -674,17 +675,18 @@ function renderCommand(project, args) {
         },
       };
     } else fail(EXIT.USAGE, '不支持的 asset 类型：' + kind);
-    const clone = JSON.parse(JSON.stringify(project.data));
-    clone.story = {
-      chapters: [{ id: '_asset', title: 'asset', scenes: [{ id: '_asset', title: 'asset', blocks: [block] }] }],
-    };
-    tempProject = path.join(require('node:os').tmpdir(), 'hcb-asset-' + process.pid + '-' + Date.now() + '.hcbproj');
-    fs.writeFileSync(tempProject, JSON.stringify(clone, null, 2) + '\n');
-    renderProject = tempProject;
     blockArg = '_asset';
+    if (!appExe) {
+      const clone = JSON.parse(JSON.stringify(project.data));
+      clone.story = {
+        chapters: [{ id: '_asset', title: 'asset', scenes: [{ id: '_asset', title: 'asset', blocks: [block] }] }],
+      };
+      tempProject = path.join(require('node:os').tmpdir(), 'hcb-asset-' + process.pid + '-' + Date.now() + '.hcbproj');
+      fs.writeFileSync(tempProject, JSON.stringify(clone, null, 2) + '\n');
+      renderProject = tempProject;
+    }
   }
   const target = args.scene ? ['--scene', args.scene] : ['--block', blockArg];
-  const appExe = process.env.HCB_APP_EXE;
   const command = appExe || electronPath;
   let commandArgs;
   let requestFile = null;
@@ -697,6 +699,7 @@ function renderCommand(project, args) {
       width: String(args.width || 1280),
       blockId: args.scene ? '' : blockArg,
       sceneId: args.scene ? args.scene : '',
+      asset: args.asset || '',
     }));
     env.HCB_AGENT_RENDER = requestFile;
     commandArgs = ['--user-data-dir=' + path.join(require('node:os').tmpdir(), 'hcb-agent-render-profile-' + process.pid)];
