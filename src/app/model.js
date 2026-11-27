@@ -205,9 +205,6 @@
       } else if (b.type === 'dia') {
         st.speaker = speakerRun;
         st.text = d.text || '';
-        // 隐藏对话框是临时的画面状态；下一句对话要重新出现，
-        // 否则 [msg,boxout] 后的 [dia] 会永久没有文字。
-        if (st.msg === 'boxout' || st.msg === 'effect_boxout') st.msg = 'normal';
         speakerRun = '';
       } else if (b.type === 'bgm') {
         st.bgm = d.no;
