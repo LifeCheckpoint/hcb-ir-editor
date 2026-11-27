@@ -1177,6 +1177,28 @@ app.whenReady().then(async () => {
     })()`);
     console.log(JSON.stringify(info, null, 2));
     console.log('console errors:', errors.length ? errors : 'none');
+  } else if (mode === 'whitedia') {
+    const info = await run(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      window.DSL.importText('[white]\\n[msg,boxout]\\n[dia,白屏台词]', { target: 'new', name: 'white' });
+      await wait(400);
+      document.querySelector('.block[data-type="dia"]').click();
+      await wait(400);
+      const p = document.querySelector('#preview .stage');
+      const b = p && p.querySelector('.stage__box');
+      const t = p && p.querySelector('.stage__text');
+      const s = p && p.querySelector('.stage__screen');
+      return {
+        stage: !!p,
+        screen: s ? getComputedStyle(s).backgroundColor : null,
+        box: !!b,
+        boxZ: b ? getComputedStyle(b).zIndex : null,
+        text: t ? t.textContent : null,
+        boxRect: b ? b.getBoundingClientRect().toJSON() : null,
+      };
+    })()`);
+    console.log(JSON.stringify(info, null, 2));
+    console.log('console errors:', errors.length ? errors : 'none');
   } else if (mode === 'previewmin') {
     const info = await run(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
