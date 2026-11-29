@@ -14,7 +14,23 @@ node bin/hcb.cjs --help
 hcb outline project.hcbproj --json
 ```
 
-返回章节/场景摘要、块数、类型统计、revision、错误/警告计数。不返回全部块。
+返回章节/场景摘要、块数、类型统计、revision、错误/警告计数，以及 `game` / `mapping` 状态：
+
+```json
+{
+  "game": { "root": "D:/game", "exists": true },
+  "mapping": {
+    "name": "zhongxiaye",
+    "path": "D:/project/mappings/zhongxiaye.toml",
+    "hasData": true,
+    "fileExists": true,
+    "stale": false,
+    "counts": { "characters": 5, "sprites": 15, "bg": 18, "cg": 16 }
+  }
+}
+```
+
+`mapping.stale=true` 表示 `.toml` 已改但项目快照没更新。
 
 ## scene
 
@@ -36,6 +52,40 @@ hcb find project.hcbproj --speaker 叶月 --limit 20 --json
 
 只返回 ID、场景、类型、DSL、摘要。
 
+## project configure
+
+```bash
+hcb project project.hcbproj configure --root "D:/game" --json
+hcb project project.hcbproj configure --mapping mappings/zhongxiaye.toml --json
+hcb project project.hcbproj configure --root "D:/game" --mapping mappings/zhongxiaye.toml --dry-run --json
+```
+
+- `--root` 设置 `game.root`
+- `--mapping` 读取 TOML，校验后写入项目快照（`name/path/raw/data`）
+- 两个参数可以同时给
+- 写入是 tmp + rename；`--dry-run` 不写
+- 可加 `--base-revision sha256:...` 防覆盖
+
+## mapping refresh
+
+```bash
+hcb mapping project.hcbproj refresh --json
+hcb mapping project.hcbproj refresh --dry-run --json
+```
+
+按项目里已有的 `mapping.path` 重新读取 TOML，更新项目快照。  
+用普通文件工具改完 `.toml` 后必须运行一次，否则 `assets` / `render` 仍用旧表。
+
+## mapping check
+
+```bash
+hcb mapping project.hcbproj check --json
+hcb mapping project.hcbproj check --assets --json
+```
+
+校验映射表结构、源文件是否存在、快照是否过期。  
+`--assets` 还会扫描 `game.root`，检查映射表引用的资源是否都存在；缺资源时 `ok=false`，并返回 `missing` / `missingCount`。
+
 ## assets
 
 ```bash
@@ -46,7 +96,7 @@ hcb assets project.hcbproj inspect bg:500 --json
 hcb assets project.hcbproj inspect sprite:3:1:0 --json
 ```
 
-`list` 返回 `id/name/available/width/height/path`；`inspect` 额外返回 HZC offset/pivot。  
+`list` 返回 `id/name/available/width/height/path` 和 `mapping` 摘要；`inspect` 额外返回 HZC offset/pivot。  
 只列元数据，不返回图片；需要看图时用 `render --asset`。
 
 ## docs
@@ -95,7 +145,8 @@ cat patch.json | hcb apply project.hcbproj --patch - --json
 hcb validate project.hcbproj --json
 ```
 
-返回 `ok`、错误/警告计数、`diagnostics`。每个诊断尽量带 `blockId` 和 `sceneId`。
+返回 `ok`、错误/警告计数、`diagnostics`。每个诊断尽量带 `blockId` 和 `sceneId`。  
+还会检查 `game-root-missing`、`mapping-missing`、`mapping-file-missing`、`mapping-stale`、`mapping-invalid`；资源缺失用 `mapping check --assets` 单独检查。
 
 ## render
 

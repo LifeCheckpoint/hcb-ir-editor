@@ -19,6 +19,10 @@ extraResources:
     to: agent/cli/src/app/core.js
   - from: src/app/types.js
     to: agent/cli/src/app/types.js
+  - from: src/mapping.js
+    to: agent/cli/src/mapping.js
+  - from: node_modules/@iarna/toml
+    to: agent/cli/node_modules/@iarna/toml
   - from: electron/scan.js
     to: agent/cli/electron/scan.js
   - from: build/agent-package.json

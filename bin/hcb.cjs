@@ -13,6 +13,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const vm = require('node:vm');
+const toml = require('@iarna/toml');
 const { spawnSync } = require('node:child_process');
 const { scanDirectory } = require(path.join(__dirname, '..', 'electron', 'scan.js'));
 
@@ -23,6 +25,96 @@ const { loadEditorTypes, blockCode, blockSummary, blockWarn } = require(path.joi
 const TYPES = loadEditorTypes();
 const HCB_DSL = globalThis.HCB_DSL;
 let idSeq = 900;
+let mappingApi = null;
+
+/* 复用编辑器自己的映射表归一化/校验，避免 CLI 和界面各有一套规则。 */
+function getMappingApi() {
+  if (mappingApi) return mappingApi;
+  const code = fs.readFileSync(path.join(ROOT, 'src', 'mapping.js'), 'utf8');
+  const context = { console };
+  context.window = context;
+  vm.createContext(context);
+  vm.runInContext(code, context, { filename: 'mapping-vm.js' });
+  mappingApi = context.MAPPING;
+  return mappingApi;
+}
+
+function mappingCounts(data) {
+  const value = data || {};
+  const count = (name) => (Array.isArray(value[name]) ? value[name].length : value[name] == null ? 0 : 1);
+  return {
+    characters: count('character'),
+    sprites: count('sprite'),
+    bg: count('bg'),
+    cg: count('cg'),
+    bgm: count('bgm'),
+    se: count('se'),
+    voice: count('voice'),
+  };
+}
+
+function mappingFileInfo(project) {
+  const m = project.data.mapping;
+  const data = m && m.data;
+  const source = m && m.path ? (path.isAbsolute(m.path) ? m.path : path.resolve(path.dirname(project.file), m.path)) : '';
+  let fileExists = false;
+  let stale = false;
+  if (source) {
+    try {
+      fileExists = fs.statSync(source).isFile();
+    } catch (_) {}
+  }
+  if (fileExists) {
+    try {
+      stale = fs.readFileSync(source, 'utf8') !== (m.raw || '');
+    } catch (_) {}
+  }
+  return {
+    name: (m && m.name) || '',
+    path: source,
+    hasData: !!data,
+    counts: mappingCounts(data),
+    fileExists,
+    stale,
+  };
+}
+
+function readMappingFile(file) {
+  const source = path.resolve(file);
+  let raw;
+  try {
+    raw = fs.readFileSync(source, 'utf8');
+  } catch (err) {
+    fail(EXIT.BAD_PROJECT, '读不到映射表：' + source, { error: String(err.message || err) });
+  }
+  let data;
+  try {
+    data = toml.parse(raw);
+  } catch (err) {
+    fail(EXIT.BAD_PROJECT, '映射表 TOML 解析失败：' + source, { error: String(err.message || err) });
+  }
+  try {
+    getMappingApi().load({ data });
+  } catch (err) {
+    fail(EXIT.BAD_PROJECT, '映射表校验失败：' + source, { error: String(err.message || err) });
+  }
+  return {
+    name: path.basename(source).replace(/\.toml$/i, ''),
+    path: source,
+    raw,
+    data,
+  };
+}
+
+function writeProject(project, data, dryRun) {
+  const text = JSON.stringify(data, null, 2) + '\n';
+  if (!dryRun) {
+    const tmp = project.file + '.tmp-' + process.pid;
+    fs.writeFileSync(tmp, text, 'utf8');
+    fs.renameSync(tmp, project.file);
+  }
+  return { text, revision: revision(text) };
+}
 
 const EXIT = { OK: 0, USAGE: 2, BAD_PROJECT: 3, BAD_PATCH: 4, STALE: 5, RENDER: 6 };
 
@@ -36,6 +128,9 @@ function usage() {
 
   hcb apply <project.hcbproj> --patch <patch.json|-> [--dry-run] [--json]
   hcb validate <project.hcbproj> [--json]
+  hcb project <project.hcbproj> configure [--root <gameDir>] [--mapping <mapping.toml>] [--dry-run] [--json]
+  hcb mapping <project.hcbproj> refresh [--dry-run] [--json]
+  hcb mapping <project.hcbproj> check [--assets] [--json]
   hcb assets <project.hcbproj> list --kind bg|cg|sprite [--limit 100] [--json]
   hcb assets <project.hcbproj> inspect <bg:id|cg:name|sprite:cha:pose:cloth> [--json]
   hcb render <project.hcbproj> --block <blockId> --out <preview.png> [--width 1280] [--json]
@@ -66,7 +161,7 @@ function parseArgs(argv) {
       continue;
     }
     const key = a.slice(2);
-    if (key === 'json' || key === 'dry-run' || key === 'data' || key === 'help') {
+    if (key === 'json' || key === 'dry-run' || key === 'data' || key === 'help' || key === 'assets') {
       args[key] = true;
       continue;
     }
@@ -204,12 +299,26 @@ function outline(project) {
   }));
   const items = allBlocks(project);
   const diagnostics = items.flatMap(({ block }) => validateBlock(block));
+  const root = (project.data.game && project.data.game.root) || '';
+  const mapping = mappingFileInfo(project);
   return {
     ok: true,
     project: path.basename(project.file),
     revision: project.rev,
-    gameRoot: (project.data.game && project.data.game.root) || '',
-    hasMapping: !!(project.data.mapping && Object.keys(project.data.mapping).length),
+    gameRoot: root,
+    game: {
+      root,
+      exists: root ? fs.existsSync(root) : false,
+    },
+    hasMapping: mapping.hasData && Object.values(mapping.counts).some((n) => n > 0),
+    mapping: {
+      name: mapping.name,
+      path: mapping.path,
+      hasData: mapping.hasData,
+      counts: mapping.counts,
+      fileExists: mapping.fileExists,
+      stale: mapping.stale,
+    },
     chapters,
     counts: {
       chapters: chapters.length,
@@ -315,8 +424,37 @@ function findCommand(project, args) {
   return { ok: true, revision: project.rev, total: out.length, matches: out };
 }
 
-function validate(project) {
+function mappingDiagnostics(project) {
   const diagnostics = [];
+  const info = mappingFileInfo(project);
+  const m = project.data.mapping;
+  const root = project.data.game && project.data.game.root;
+  if (!root) {
+    diagnostics.push({ severity: 'warn', code: 'game-root-missing', message: '项目没有 game.root，资源无法解析' });
+  } else if (!fs.existsSync(root)) {
+    diagnostics.push({ severity: 'warn', code: 'game-root-missing', message: 'game.root 不存在：' + root });
+  }
+  if (!m || !info.hasData) {
+    diagnostics.push({ severity: 'warn', code: 'mapping-missing', message: '项目没有映射表，资源和说话人只能按默认约定解析' });
+    return diagnostics;
+  }
+  if (!info.path) {
+    diagnostics.push({ severity: 'warn', code: 'mapping-path-missing', message: '映射表没有 source path，无法检查是否过期' });
+  } else if (!info.fileExists) {
+    diagnostics.push({ severity: 'warn', code: 'mapping-file-missing', message: '映射表源文件不存在：' + info.path });
+  } else if (info.stale) {
+    diagnostics.push({ severity: 'warn', code: 'mapping-stale', message: '映射表源文件已变化，项目快照是旧的；运行 mapping refresh' });
+  }
+  try {
+    getMappingApi().load({ data: m.data });
+  } catch (err) {
+    diagnostics.push({ severity: 'error', code: 'mapping-invalid', message: String(err.message || err) });
+  }
+  return diagnostics;
+}
+
+function validate(project) {
+  const diagnostics = mappingDiagnostics(project);
   const seen = new Set();
   allBlocks(project).forEach(({ block, scene }) => {
     if (seen.has(block.id)) {
@@ -333,6 +471,135 @@ function validate(project) {
       warnings: diagnostics.filter((d) => d.severity === 'warn').length,
     },
     diagnostics,
+  };
+}
+
+function ensureBaseRevision(project, args) {
+  const expected = args['base-revision'];
+  if (expected && expected !== project.rev) {
+    fail(EXIT.STALE, 'baseRevision 和当前项目不一致，请重新读取', {
+      expected,
+      actual: project.rev,
+    });
+  }
+}
+
+function projectConfigure(project, args) {
+  if (!args.root && !args.mapping) fail(EXIT.USAGE, 'project configure 需要 --root 或 --mapping');
+  ensureBaseRevision(project, args);
+  const working = JSON.parse(JSON.stringify(project.data));
+  const changed = [];
+  if (args.root) {
+    working.game = working.game || {};
+    working.game.root = path.resolve(args.root);
+    changed.push('game.root');
+  }
+  if (args.mapping) {
+    working.mapping = readMappingFile(args.mapping);
+    changed.push('mapping');
+  }
+  const saved = writeProject(project, working, args['dry-run']);
+  return {
+    ok: true,
+    dryRun: !!args['dry-run'],
+    revision: saved.revision,
+    changed,
+    game: {
+      root: (working.game && working.game.root) || '',
+    },
+    mapping: working.mapping ? {
+      name: working.mapping.name || '',
+      path: working.mapping.path || '',
+      counts: mappingCounts(working.mapping.data),
+    } : null,
+  };
+}
+
+function mappingRefresh(project, args) {
+  ensureBaseRevision(project, args);
+  const current = project.data.mapping;
+  if (!current || !current.path) fail(EXIT.BAD_PROJECT, '项目没有 mapping.path，先用 project configure --mapping 设置');
+  const working = JSON.parse(JSON.stringify(project.data));
+  const source = path.isAbsolute(current.path) ? current.path : path.resolve(path.dirname(project.file), current.path);
+  working.mapping = readMappingFile(source);
+  const saved = writeProject(project, working, args['dry-run']);
+  return {
+    ok: true,
+    dryRun: !!args['dry-run'],
+    revision: saved.revision,
+    changed: ['mapping'],
+    mapping: {
+      name: working.mapping.name || '',
+      path: working.mapping.path || '',
+      counts: mappingCounts(working.mapping.data),
+    },
+  };
+}
+
+function mappingMissingAssets(project, mapping) {
+  const scan = scanResourceEntries(project);
+  if (scan.warning) return { error: scan.warning, missing: [], scan };
+  const missing = [];
+  const add = (kind, id, file) => {
+    if (file && !scan.entries.has(file)) missing.push({ kind, id, file });
+  };
+  (mapping.bg || []).forEach((row) => {
+    add('bg', row.no, row.file);
+    (row.variant || []).forEach((v) => add('bg-variant', row.no + '/' + v.diff, v.file));
+  });
+  (mapping.cg || []).forEach((row) => add('cg', row.name, row.file || row.name));
+  (mapping.sprite || []).forEach((row) => {
+    add('sprite', row.bs + '/' + row.pose + '/' + row.cloth, row.body);
+    add('sprite-sheet', row.bs + '/' + row.pose + '/' + row.cloth, row.sheet);
+  });
+  ['bgm', 'se', 'voice'].forEach((kind) => {
+    (mapping[kind] || []).forEach((row) => add(kind, row.no, row.file || String(row.no)));
+  });
+  return { error: '', missing, scan };
+}
+
+function mappingCheck(project, args) {
+  const info = mappingFileInfo(project);
+  const diagnostics = mappingDiagnostics(project);
+  const m = project.data.mapping;
+  const errors = diagnostics.filter((d) => d.severity === 'error');
+  const warnings = diagnostics.filter((d) => d.severity !== 'error');
+  let missing = [];
+  if (args.assets && m && info.hasData) {
+    const result = mappingMissingAssets(project, m.data);
+    if (result.error) {
+      errors.push({ severity: 'error', code: 'asset-scan-failed', message: result.error });
+    } else {
+      missing = result.missing;
+      if (missing.length) {
+        errors.push({
+          severity: 'error',
+          code: 'asset-missing',
+          message: '映射表引用了 ' + missing.length + ' 个扫描结果里没有的资源',
+        });
+      }
+    }
+  }
+  return {
+    ok: !!m && info.hasData && errors.length === 0,
+    revision: project.rev,
+    game: {
+      root: (project.data.game && project.data.game.root) || '',
+      exists: !!(project.data.game && project.data.game.root && fs.existsSync(project.data.game.root)),
+    },
+    mapping: {
+      name: info.name,
+      path: info.path,
+      hasData: info.hasData,
+      fileExists: info.fileExists,
+      stale: info.stale,
+      counts: info.counts,
+    },
+    errors,
+    warnings,
+    missing: missing.slice(0, 200),
+    missingCount: missing.length,
+    checkedAssets: !!args.assets,
   };
 }
 
@@ -507,25 +774,31 @@ function applyPatch(project, patch, dryRun) {
   };
 }
 
+function scanResourceEntries(project) {
+  const root = project.data.game && project.data.game.root;
+  const entries = new Map();
+  if (!root) return { root: '', entries, warning: '项目没有 game.root' };
+  try {
+    const scan = scanDirectory(root);
+    (scan.archives || []).forEach((archive) => {
+      (archive.entries || []).forEach((entry) => {
+        if (entry.name) entries.set(entry.name, entry);
+      });
+    });
+    return { root, entries, warning: '' };
+  } catch (err) {
+    return { root, entries, warning: String(err.message || err) };
+  }
+}
+
 function assetsCommand(project, args) {
   const kind = String(args.kind || '').toLowerCase();
   if (!['bg', 'cg', 'sprite'].includes(kind)) fail(EXIT.USAGE, 'assets list 需要 --kind bg|cg|sprite');
   const mapping = project.data.mapping && project.data.mapping.data;
   if (!mapping) fail(EXIT.BAD_PROJECT, '项目没有 mapping，无法列出资源');
-  const root = project.data.game && project.data.game.root;
-  let entries = new Map();
-  if (root) {
-    try {
-      const scan = scanDirectory(root);
-      (scan.archives || []).forEach((archive) => {
-        (archive.entries || []).forEach((entry) => {
-          if (entry.name) entries.set(entry.name, entry);
-        });
-      });
-    } catch (err) {
-      fail(EXIT.BAD_PROJECT, '扫描资源失败：' + String(err.message || err));
-    }
-  }
+  const scan = scanResourceEntries(project);
+  if (scan.warning && scan.root) fail(EXIT.BAD_PROJECT, '扫描资源失败：' + scan.warning);
+  const entries = scan.entries;
   const rows = mapping[kind] || [];
   const items = rows.slice(0, Math.max(1, Math.min(500, Number(args.limit) || 100))).map((row) => {
     if (kind === 'bg') {
@@ -574,11 +847,18 @@ function assetsCommand(project, args) {
       sheetAvailable: !!sheet,
     };
   });
+  const info = mappingFileInfo(project);
   return {
     ok: true,
     revision: project.rev,
     kind,
-    root,
+    root: scan.root,
+    mapping: {
+      name: info.name,
+      path: info.path,
+      stale: info.stale,
+      counts: info.counts,
+    },
     total: rows.length,
     items,
   };
@@ -753,7 +1033,15 @@ function main() {
     else if (cmd === 'scene') result = scenePayload(project, args.id, args);
     else if (cmd === 'find') result = findCommand(project, args);
     else if (cmd === 'validate') result = validate(project);
-    else if (cmd === 'assets') {
+    else if (cmd === 'project') {
+      if (args._[2] !== 'configure') fail(EXIT.USAGE, 'project 需要 configure');
+      result = projectConfigure(project, args);
+    } else if (cmd === 'mapping') {
+      const action = args._[2];
+      if (action === 'refresh') result = mappingRefresh(project, args);
+      else if (action === 'check') result = mappingCheck(project, args);
+      else fail(EXIT.USAGE, 'mapping 需要 refresh 或 check');
+    } else if (cmd === 'assets') {
       const action = args._[2];
       if (action === 'list') result = assetsCommand(project, args);
       else if (action === 'inspect') result = assetInspect(project, args._[3]);

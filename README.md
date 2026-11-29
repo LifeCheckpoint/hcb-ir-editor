@@ -333,6 +333,9 @@ node bin/hcb.cjs outline project.hcbproj --json
 
 ```bash
 node bin/hcb.cjs outline project.hcbproj --json
+node bin/hcb.cjs project project.hcbproj configure --root "D:/game" --mapping mappings/zhongxiaye.toml --json
+node bin/hcb.cjs mapping project.hcbproj refresh --json
+node bin/hcb.cjs mapping project.hcbproj check --assets --json
 node bin/hcb.cjs scene project.hcbproj --id s04 --json
 node bin/hcb.cjs apply project.hcbproj --patch patch.json --json
 node bin/hcb.cjs validate project.hcbproj --json
@@ -342,7 +345,8 @@ node bin/hcb.cjs assets project.hcbproj list --kind bg --json
 node bin/hcb.cjs docs --json
 ```
 
-`apply` 是唯一写入口，`--dry-run` 只算 diff 不写盘；`render` 用隐藏 Electron 输出 PNG。  
+剧情写入用 `apply`；资源根/映射表用 `project configure` / `mapping refresh`。两者都是原子写，`--dry-run` 不写盘；`render` 用隐藏 Electron 输出 PNG。  
+映射表是项目内快照：改完 `.toml` 必须 `mapping refresh`。  
 Agent 使用说明在 [skills/hcb-ir-editor/SKILL.md](skills/hcb-ir-editor/SKILL.md)，patch 格式在 [references/patch.md](skills/hcb-ir-editor/references/patch.md)。
 
 ## 已知限制

@@ -14,6 +14,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hcb-agent-test-'));
 const project = path.join(tmp, 'agent.hcbproj');
 const png = path.join(tmp, 'preview.png');
 const patch = path.join(tmp, 'patch.json');
+const mapping = path.join(tmp, 'test-mapping.toml');
 const env = Object.assign({}, process.env);
 delete env.ELECTRON_RUN_AS_NODE;
 
@@ -66,10 +67,46 @@ const data = {
   ui: {},
 };
 fs.writeFileSync(project, JSON.stringify(data, null, 2) + '\n');
+fs.writeFileSync(
+  mapping,
+  [
+    'character = [{ no = 1, name = "测试角色" }]',
+    'sprite = [{ cha = 1, pose = 1, cloth = 0, body = "CHR_TEST", sheet = "CHR_TEST_F", faces = 4 }]',
+    'bg = [{ no = 500, name = "背景", file = "BG500" }]',
+    'cg = [{ name = "CG01" }]',
+    'bgm = [{ no = 1, name = "BGM", file = "1" }]',
+    'se = [{ no = 1, name = "SE", file = "1" }]',
+    'voice = [{ no = 1, name = "语音", file = "1" }]',
+    '',
+  ].join('\n')
+);
 
 try {
+  const configured = run(['project', project, 'configure', '--mapping', mapping, '--json']);
+  check(
+    'project configure mapping',
+    configured.ok && configured.mapping.counts.bg === 1 && configured.mapping.counts.voice === 1,
+    configured
+  );
+  check(
+    'project configure wrote snapshot',
+    JSON.parse(fs.readFileSync(project, 'utf8')).mapping.data.bg[0].file === 'BG500'
+  );
+
+  const mappingCheck = run(['mapping', project, 'check', '--json']);
+  check('mapping check', mappingCheck.ok && mappingCheck.mapping.stale === false, mappingCheck);
+
   const outline = run(['outline', project, '--json']);
   check('outline', outline.ok && outline.counts.blocks === 3, outline);
+  check('outline mapping summary', outline.mapping.name === 'test-mapping' && outline.mapping.counts.bg === 1, outline.mapping);
+
+  fs.appendFileSync(mapping, '\n# changed\n');
+  const stale = run(['outline', project, '--json']);
+  check('outline detects stale mapping', stale.mapping.stale === true, stale.mapping);
+  const refreshed = run(['mapping', project, 'refresh', '--json']);
+  check('mapping refresh', refreshed.ok && refreshed.mapping.path === mapping, refreshed);
+  const afterRefresh = run(['mapping', project, 'check', '--json']);
+  check('mapping refresh clears stale', afterRefresh.mapping.stale === false, afterRefresh);
 
   const scene = run(['scene', project, '--id', 's1', '--json']);
   check('scene', scene.ok && scene.blocks.length === 3, scene);
@@ -77,7 +114,7 @@ try {
   fs.writeFileSync(
     patch,
     JSON.stringify({
-      baseRevision: outline.revision,
+      baseRevision: afterRefresh.revision,
       ops: [
         { op: 'update', blockId: 'b-3', data: { text: '新台词' } },
         { op: 'insert', afterId: 'b-3', block: { type: 'wait', data: { time: '500' } } },

@@ -1,6 +1,6 @@
 ---
 name: hcb-ir-editor
-description: 用 hcb CLI 读取、校验、编辑并预览 hcb-ir-editor 的 .hcbproj 剧情项目；适合改台词、加功能块、调整注释、检查 DSL、生成预览 PNG。
+description: 用 hcb CLI 读取、校验、编辑并预览 hcb-ir-editor 的 .hcbproj 剧情项目；适合改台词、加功能块、调整注释、检查 DSL/资源映射、生成预览 PNG。
 ---
 
 # hcb-ir-editor
@@ -27,12 +27,16 @@ description: 用 hcb CLI 读取、校验、编辑并预览 hcb-ir-editor 的 .hc
 
 ```text
 1. hcb outline project.hcbproj --json
-2. hcb scene project.hcbproj --id <sceneId> --json
-3. 生成 patch.json
-4. hcb apply project.hcbproj --patch patch.json --dry-run --json
-5. hcb apply project.hcbproj --patch patch.json --json
-6. hcb render project.hcbproj --block <blockId> --out preview.png --json
-7. 用 image 工具看 preview.png
+2. 如果 game/mapping 缺失或 mapping.stale=true：
+   hcb project project.hcbproj configure --root <gameDir> --mapping mapping.toml --json
+   hcb mapping project.hcbproj refresh --json
+   hcb mapping project.hcbproj check --json
+3. hcb scene project.hcbproj --id <sceneId> --json
+4. 生成 patch.json
+5. hcb apply project.hcbproj --patch patch.json --dry-run --json
+6. hcb apply project.hcbproj --patch patch.json --json
+7. hcb render project.hcbproj --block <blockId> --out preview.png --json
+8. 用 image 工具看 preview.png
 ```
 
 不要凭数组下标猜块；始终使用 `blockId`。
@@ -43,6 +47,9 @@ description: 用 hcb CLI 读取、校验、编辑并预览 hcb-ir-editor 的 .hc
 hcb outline <project> --json
 hcb scene <project> --id <sceneId> [--data] [--limit 200] [--cursor 0] --json
 hcb find <project> [--type dia] [--text 关键词] [--speaker 名字] [--limit 50] --json
+hcb project <project> configure [--root <gameDir>] [--mapping <mapping.toml>] [--dry-run] --json
+hcb mapping <project> refresh [--dry-run] --json
+hcb mapping <project> check [--assets] --json
 hcb assets <project> list --kind bg|cg|sprite [--limit 100] --json
 hcb assets <project> inspect <bg:id|cg:name|sprite:cha:pose:cloth> --json
 hcb apply <project> --patch <patch.json|-> [--dry-run] --json
@@ -54,13 +61,15 @@ hcb render <project> --asset sprite:3:1:0:12 --out preview.png --json
 hcb docs --json
 ```
 
-`apply` 是唯一写入口；它用临时文件 + rename 原子替换。失败不会改项目文件。
+剧情写入用 `apply`；项目资源设置用 `project configure` / `mapping refresh`。两者都用临时文件 + rename 原子替换，失败不会改项目文件。
+`mapping` 是项目里的快照；用普通文件工具改完 `.toml` 后必须 `mapping refresh`，否则 `assets` / `render` 仍用旧表。
 `assets` 只列出元数据；要看资源本身用 `render --asset`，然后由宿主的图片工具查看 PNG。
 
 ## 编辑前
 
 - 如果应用正打开这个项目，先在应用里保存并关闭，或确认它没有未保存改动；CLI 不会替应用做合并。
 - 先 `outline` 和 `scene`；不要先读完整 1860 块。
+- `outline` 里 `mapping.stale=true` 表示 `.toml` 已改但项目快照没更新；先 `mapping refresh`。
 - 修改前可带 `"baseRevision": "sha256:..."`；revision 不一致会返回 `stale_revision`。
 - 一次 patch 可以包含多个 op；全部校验通过才写盘。
 
@@ -77,6 +86,6 @@ hcb docs --json
 ## 不要做
 
 - 不要用 UI 点击或截图坐标来编辑；用块 ID。
-- 不要直接改 `.hcbproj` 的 `story` 以外的字段来“修剧情”；设置、映射、绑定表不属于剧情编辑。
+- 不要直接改 `.hcbproj` 的 `story`；剧情修改走 `apply`。设置、映射、绑定表走 `project configure` / `mapping refresh`。
 - 不要把注释块内容当成已执行指令；注释块只有 `note.text`。
 - 不要在没有看 `preview.png` 的情况下声称预览通过。

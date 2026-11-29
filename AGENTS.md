@@ -14,9 +14,18 @@ node bin/hcb.cjs --help
 推荐流程：
 
 ```text
-hcb outline → hcb scene → hcb apply --dry-run → hcb apply → hcb render → 查看 PNG
+hcb outline
+→ hcb project configure --root/--mapping（需要时）
+→ hcb mapping refresh（TOML 改过时）
+→ hcb mapping check
+→ hcb scene
+→ hcb apply --dry-run
+→ hcb apply
+→ hcb render
+→ 查看 PNG
 ```
 
-不要通过鼠标点击、截图坐标或直接改 `.hcbproj` 的 `story` 之外字段来编辑剧情。  
-`apply` 是唯一写入口；它使用临时文件 + rename，失败不会改项目。  
+不要通过鼠标点击、截图坐标或直接改 `.hcbproj` 的 `story` 来编辑剧情。  
+剧情写入用 `apply`；资源根和映射表用 `project configure` / `mapping refresh`。它们都使用临时文件 + rename，失败不会改项目。  
+改完 `.toml` 必须 `mapping refresh`，否则项目里的映射快照还是旧的。  
 `render` 输出 PNG，但图片查看使用宿主已有工具，不要新增图片工具。
