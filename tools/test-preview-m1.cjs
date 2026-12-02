@@ -1,0 +1,111 @@
+#!/usr/bin/env node
+'use strict';
+
+/*
+ * M1 静态预览验收：真实启动隐藏窗口，逐例切块并检查 Canvas / 文字层。
+ * 需要游戏目录：
+ *   GAME_DIR=... node tools/test-preview-m1.cjs
+ */
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const ROOT = path.join(__dirname, '..');
+const electron = path.join(ROOT, 'node_modules', 'electron', 'dist', 'electron.exe');
+const capture = path.join(ROOT, 'tools', 'capture.cjs');
+const map = path.join(ROOT, 'mappings', 'zhongxiaye.toml');
+const game = process.env.GAME_DIR || '';
+const shots = path.join(ROOT, 'shots');
+const env = Object.assign({}, process.env, {
+  GAME_DIR: game,
+  MAP_FILE: map,
+});
+delete env.ELECTRON_RUN_AS_NODE;
+
+function parseInfo(output) {
+  const start = output.indexOf('{');
+  const end = output.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new Error('没有找到 capture JSON 输出');
+  return JSON.parse(output.slice(start, end + 1));
+}
+
+function runCase(name, script, checks) {
+  if (!game) throw new Error('缺少 GAME_DIR');
+  fs.mkdirSync(shots, { recursive: true });
+  const png = path.join(shots, 'm1-test-' + name + '.png');
+  const args = [capture, png, 'm1'];
+  const childEnv = Object.assign({}, env, { M1_CASE: name });
+  if (script) childEnv.M1_SCRIPT = script;
+  const output = execFileSync(electron, args, {
+    cwd: ROOT,
+    env: childEnv,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 90000,
+  });
+  const info = parseInfo(output);
+  if (info.error) throw new Error(name + ': ' + info.error);
+  checks(info);
+  console.log('ok  ', name);
+  return info;
+}
+
+function check(label, ok, info) {
+  if (!ok) {
+    console.error('FAIL', label, JSON.stringify(info));
+    process.exitCode = 1;
+  }
+}
+
+try {
+  const baseline = runCase('baseline', null, (info) => {
+    check('baseline canvas', info.canvas && info.canvas.width === 1600, info);
+    check('baseline text', info.text === '静态台词', info);
+  });
+
+  runCase('whitebox', '[white]\n[msg,boxout]\n[dia,白屏台词]', (info) => {
+    check('white screen', /is-screen-white/.test(info.stageClass || ''), info);
+    check('boxout hides frame only', /is-bare/.test(info.box.className || ''), info);
+    check('white text survives', info.text === '白屏台词', info);
+    check('white text dark', /43, 42, 39/.test(info.textColor || ''), info);
+  });
+
+  runCase('middle', '[msg,middle]\n[dia,中间台词]', (info) => {
+    const b = info.boxRect || {};
+    const s = info.stageRect || {};
+    const center = (b.top + b.bottom) / 2;
+    const stageCenter = (s.top + s.bottom) / 2;
+    check('middle centered', Math.abs(center - stageCenter) < 3, info);
+  });
+
+  runCase('v3d', '[bg,500]\n[v3d,0,0,600]\n[bs,3,1,0,12,1,m,1600,0,0,1]\n[dia,v3d 台词]', (info) => {
+    check('v3d text', info.text === 'v3d 台词', info);
+    check('v3d canvas', info.canvas && info.canvas.width === 1600, info);
+  });
+
+  runCase('cg', '[cg,CG01_1]\n[dia,CG 台词]', (info) => {
+    check('cg text', info.text === 'CG 台词', info);
+    check('cg canvas', info.canvas && info.canvas.width === 1600, info);
+  });
+
+  runCase('missing', '[bg,999]\n[dia,缺失背景]', (info) => {
+    check('missing bg keeps text', info.text === '缺失背景', info);
+    check('missing bg canvas', info.canvas && info.canvas.width === 1600, info);
+  });
+
+  runCase('black', '[black]\n[msg,boxout]\n[dia,黑屏台词]', (info) => {
+    check('black screen', /is-screen-black/.test(info.stageClass || ''), info);
+    check('black text', info.text === '黑屏台词', info);
+  });
+
+  runCase('order', '[bs,3,1,0,12,1,m,1600,0,0,1]\n[cg,CG01_1]\n[dia,层序]', (info) => {
+    const kinds = (info.layers || []).map((x) => x.kind);
+    check('sprite then cg order', kinds.join(',') === 'sprite,cg', info);
+  });
+
+  console.log('all M1 preview checks passed');
+} catch (err) {
+  console.error('M1 preview check failed:', String(err && err.message || err));
+  process.exitCode = 1;
+}

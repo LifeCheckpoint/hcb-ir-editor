@@ -476,13 +476,25 @@ function renderPreview(opts) {
   previewBlockId = hit.block.id;
   previewEmpty.hidden = true;
   const st = stageState(hit.scene, hit.block, { bulk });
-  const card = stageCard(hit.scene, hit.block, st);
   previewPending.innerHTML = '';
-  previewPending.appendChild(card);
-  const ready = [];
-  if (typeof hydrateSpriteImages === 'function') ready.push(hydrateSpriteImages(previewPending));
-  if (typeof hydrateSpriteCanvases === 'function') ready.push(hydrateSpriteCanvases(previewPending));
-  Promise.all(ready)
+  let card = null;
+  let ready = Promise.resolve();
+  if (window.STAGE_RENDERER && typeof stageLayers === 'function') {
+    const model = stageLayers(hit.scene, hit.block, st);
+    const body = previewEl && previewEl.querySelector('.preview__body');
+    if (body) body.style.aspectRatio = model.width + ' / ' + model.height;
+    card = window.STAGE_RENDERER.create(model);
+    previewPending.appendChild(card);
+    ready = window.STAGE_RENDERER.render(card, model);
+  } else {
+    card = stageCard(hit.scene, hit.block, st);
+    previewPending.appendChild(card);
+    const jobs = [];
+    if (typeof hydrateSpriteImages === 'function') jobs.push(hydrateSpriteImages(previewPending));
+    if (typeof hydrateSpriteCanvases === 'function') jobs.push(hydrateSpriteCanvases(previewPending));
+    ready = Promise.all(jobs);
+  }
+  ready
     .then(() => {
       if (token !== previewRenderToken) return;
       previewStage.replaceChildren(card);

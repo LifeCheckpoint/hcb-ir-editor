@@ -206,6 +206,14 @@
 }
 
 .preview__stage .stage__box.is-middle {
-  top: 0;
+  top: 50%;
   bottom: auto;
+  transform: translateY(-50%);
+}
+
+.preview__stage .stage__box.is-bare {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
 }

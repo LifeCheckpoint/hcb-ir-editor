@@ -121,13 +121,18 @@
     Object.keys(st.sprites || {}).forEach((key) => {
       sprites[key] = Object.assign({}, st.sprites[key]);
     });
-    return Object.assign({}, st, { sprites, camera: Object.assign({}, st.camera) });
+    return Object.assign({}, st, {
+      sprites,
+      spriteOrder: (st.spriteOrder || []).slice(),
+      layerOrder: (st.layerOrder || []).slice(),
+      camera: Object.assign({}, st.camera),
+    });
   }
 
   function stageState(scene, block, opts) {
     if (stageStateCache.has(block.id)) return stageStateCache.get(block.id);
     const bulk = !opts || opts.bulk !== false;
-    const st = { bg: null, cg: null, msg: 'normal', sprites: {}, bgm: null, se: null, text: '', speaker: '', screen: null, camera: { x: 0, y: 0, z: 0 } };
+    const st = { bg: null, cg: null, cgData: null, msg: 'normal', sprites: {}, spriteOrder: [], layerOrder: [], bgm: null, se: null, text: '', speaker: '', screen: null, camera: { x: 0, y: 0, z: 0 } };
     let speakerRun = '';
     const run = (b) => {
       const d = b.data || {};
@@ -135,9 +140,16 @@
         st.bg = d.id;
         st.bgDiff = d.diff;
         st.screen = null;
+        if (!st.layerOrder.includes('bg')) st.layerOrder.push('bg');
       } else if (b.type === 'cg') {
-        st.cg = d.name;
+        if (d.keep && st.cg) {
+          st.cgData = Object.assign({}, st.cgData, { time: d.time });
+        } else {
+          st.cg = d.name;
+          st.cgData = Object.assign({}, d);
+        }
         st.screen = null;
+        if (!st.layerOrder.includes('cg')) st.layerOrder.push('cg');
       } else if (b.type === 'bs') {
         if (d.l === '-10') {
           speakerRun = '';
@@ -187,6 +199,10 @@
           bodyPivotY: pick && pick.body ? pick.body.pivotY : prev ? prev.bodyPivotY : 0,
           sheet: pick && pick.sheet ? pick.sheet : prev ? prev.sheet : null,
         });
+        if (!prev && !st.spriteOrder.includes(String(d.cha))) st.spriteOrder.push(String(d.cha));
+        if (!prev && !st.layerOrder.includes('sprite:' + String(d.cha))) {
+          st.layerOrder.push('sprite:' + String(d.cha));
+        }
         st.screen = null;
       } else if (b.type === 'bs_move') {
         const sp = st.sprites[d.cha];
@@ -196,8 +212,15 @@
           if (d.z !== '' && d.z != null) sp.z = d.z;
         }
       } else if (b.type === 'bs_fade' || b.type === 'bsfade') {
-        if (b.type === 'bsfade') st.sprites = {};
-        else delete st.sprites[d.cha];
+        if (b.type === 'bsfade') {
+          st.sprites = {};
+          st.spriteOrder = [];
+          st.layerOrder = [];
+        } else {
+          delete st.sprites[d.cha];
+          st.spriteOrder = st.spriteOrder.filter((cha) => cha !== String(d.cha));
+          st.layerOrder = st.layerOrder.filter((key) => key !== 'sprite:' + String(d.cha));
+        }
       } else if (b.type === 'msg') {
         st.msg = d.mode;
       } else if (b.type === 'cha') {
@@ -217,13 +240,9 @@
           if (d[k] !== '' && d[k] != null) st.camera[k] = Number(d[k]) || 0;
         });
       } else if (b.type === 'white' || b.type === 'black') {
-        // FVP 的默认黑屏/白屏转场会强制清空图像资源（背景、CG、立绘）；
-        // 颜色屏本身仍然保留，后续的 bg/bs 会重新建立画面。
+        // RFVP 引擎层是颜色 Dissolve，不清 prim；旧场景留在颜色层下面，
+        // 后续 bg/bs/cg 会按脚本重新建立画面。
         st.screen = b.type;
-        st.bg = null;
-        st.bgDiff = null;
-        st.cg = null;
-        st.sprites = {};
       } else if (b.type === 'eyecatch' || b.type === 'movie') {
         st.screen = b.type;
       }
@@ -475,6 +494,142 @@
   }
 
   /* 这个块引用的资源在扫描结果里接上了没有；只读，不改参数 */
+  /* 供 Canvas 预览消费的静态层模型。
+     这里只描述“要画什么、按什么顺序、几何在哪”，不生成 DOM；
+     z 只参与投影，不参与层排序。 */
+  function stageLayers(scene, block, stage) {
+    const st = stage || stageState(scene, block);
+    const conf = window.PROJECT_SETTINGS
+      ? window.PROJECT_SETTINGS.get()
+      : {
+          stage: { width: 1600, height: 900, bottom: 0, anchors: { l: 465, m: 800, r: 1135 } },
+          depth: { sprite: 1000, background: 2000, cg: 2000 },
+          image: { zoom: 100 },
+          sprite: { height: 76, maxWidth: 36, focal: 1000 },
+        };
+    const SW = conf.stage.width;
+    const SH = conf.stage.height;
+    const bg = bgById(st.bg);
+    const fill = bgTint(bg ? bg.name : '');
+    const dark = fill === '#2C3E50';
+    const cam = st.camera || { x: 0, y: 0, z: 0 };
+    const clampZ = (value, fallback) => {
+      if (value === '' || value == null) return fallback;
+      const n = Number(value);
+      return Number.isFinite(n) ? Math.max(100, Math.min(10000, n)) : fallback;
+    };
+    const spriteFrames = {
+      '0': { factor: 600, z: -400 },
+      '-1': { factor: 500, z: -500 },
+      '1': { factor: 1000, z: 0 },
+      '2': { factor: 1400, z: 400 },
+    };
+    const frameOf = (s) => spriteFrames[s.l == null || s.l === '' ? '1' : String(s.l)] || spriteFrames['1'];
+    const posFrac = {
+      l: conf.stage.anchors.l / SW,
+      m: conf.stage.anchors.m / SW,
+      r: conf.stage.anchors.r / SW,
+    };
+    const bgFactor = Number(conf.depth.background) || 2000;
+    const camDepth = Math.max(1, bgFactor - (Number(cam.z) || 0));
+    const imageZoom = (Number(conf.image && conf.image.zoom) || 100) / 100;
+    const bgScale = imageZoom * bgFactor / camDepth;
+    const bgTx = -(1000 * (Number(cam.x) || 0) / camDepth) * imageZoom;
+    const bgTy = -(1000 * (Number(cam.y) || 0) / camDepth) * imageZoom;
+    const layers = [];
+    const sequence = new Map();
+    (st.layerOrder || []).forEach((key, index) => sequence.set(key, index));
+    const seqOf = (key, fallback) => (sequence.has(key) ? sequence.get(key) : fallback);
+    const bgEntry = st.bg != null && window.WIRING ? window.WIRING.bgEntry(st.bg, st.bgDiff) : null;
+    if (bgEntry) {
+      layers.push({
+        kind: 'bg', order: seqOf('bg', 0), entry: bgEntry,
+        scale: bgScale, tx: bgTx, ty: bgTy, zoom: imageZoom,
+      });
+    }
+
+    const order = (st.spriteOrder || []).filter((k) => st.sprites[k]);
+    Object.keys(st.sprites || {}).forEach((k) => {
+      if (!order.includes(k)) order.push(k);
+    });
+    order.forEach((key) => {
+      const s = st.sprites[key];
+      if (!s) return;
+      const base = posFrac[s.pos] == null ? 0.5 : posFrac[s.pos];
+      const dx = Number(s.x);
+      const dy = Number(s.y);
+      const baseX = base * SW + (Number.isFinite(dx) ? dx : 0);
+      const baseZ = clampZ(s.z, conf.depth.sprite);
+      const frame = frameOf(s);
+      const depth = Math.max(1, baseZ + frame.z - (Number(cam.z) || 0));
+      const factor = ((Number(conf.sprite.focal) || 1000) * frame.factor) / 1000;
+      const scale = factor / depth;
+      const camShiftX = (1000 * (Number(cam.x) || 0)) / factor;
+      const camShiftY = (1000 * (Number(cam.y) || 0)) / factor;
+      const bw = Number(s.w);
+      const bh = Number(s.h);
+      let left;
+      let top;
+      let width;
+      let height;
+      if (bw > 0 && bh > 0) {
+        const lv = s.l == null || s.l === '' ? '1' : String(s.l);
+        const pivotY = lv === '-1'
+          ? 850
+          : lv === '0'
+            ? (({ 2: 850, 3: 777, 4: 850, 9: 825, 14: 775 })[Number(s.cha)] || 850)
+            : 800;
+        left = baseX + ((Number(s.bodyOffsetX) || 0) - 1100) * scale - scale * camShiftX;
+        top = SH / 2 + scale * ((Number.isFinite(dy) ? dy : 0) + (Number(s.bodyOffsetY) || 0) - pivotY) - scale * camShiftY;
+        width = bw * scale;
+        height = bh * scale;
+      } else {
+        height = conf.sprite.height * scale * SH / 100;
+        width = Math.min(conf.sprite.maxWidth * SW / 100, bw > 0 ? bw * scale : height);
+        left = baseX - (Number(cam.x) || 0) * scale;
+        top = SH * (1 - (conf.stage.bottom / SH)) - height - (Number(cam.y) || 0) * scale;
+      }
+      layers.push({
+        kind: 'sprite', order: seqOf('sprite:' + String(s.cha), 1000 + layers.length), key: String(s.cha), cha: s.cha,
+        entry: s.entry, sheet: s.sheet, face: s.face, w: s.w, h: s.h,
+        left, top, width, height, scale, z: baseZ + frame.z,
+      });
+    });
+
+    const cgEntry = st.cg && window.WIRING ? window.WIRING.cgEntry(st.cg) : null;
+    if (cgEntry) {
+      const data = st.cgData || {};
+      const zoom = (Number(data.zoom) || 2000) / 2000;
+      layers.push({
+        kind: 'cg', order: seqOf('cg', 2000 + layers.length), entry: cgEntry,
+        x: Number(data.x) || 0, y: Number(data.y) || 0,
+        zoom: zoom * (Number(conf.image && conf.image.zoom) || 100) / 100,
+        camDepth: Math.max(1, (Number(conf.depth.cg) || 2000) - (Number(cam.z) || 0)),
+      });
+    }
+    layers.sort((a, b) => a.order - b.order);
+
+    const boxout = st.msg === 'boxout' || st.msg === 'effect_boxout';
+    return {
+      width: SW,
+      height: SH,
+      fill,
+      dark,
+      bgEntry,
+      bgRequested: st.bg != null && !bgEntry,
+      cgRequested: !!st.cg && !cgEntry,
+      layers,
+      screen: st.screen || '',
+      message: {
+        mode: st.msg,
+        speaker: st.speaker || '',
+        text: st.text || '',
+        boxVisible: !boxout,
+        textVisible: !!(st.text || st.speaker),
+      },
+    };
+  }
+
   function refOfBlock(block) {
     const d = block.data || {};
     if (block.type === 'bg') {

@@ -1,0 +1,226 @@
+/* ==========================================================================
+   静态舞台渲染器：StageModel 给的层模型 → 一块 Canvas + 顶层文字 DOM。
+   不复制 RFVP 的 prim 树，只保留“插入顺序 + 相机投影 + 文字上层”三条语义。
+   ========================================================================== */
+
+(function (root) {
+  'use strict';
+
+  const imageCache = new Map();
+  const compositeCache = new Map();
+
+  function el(tag, cls) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    return node;
+  }
+
+  function cacheSet(map, key, value, limit) {
+    map.set(key, value);
+    while (map.size > limit) map.delete(map.keys().next().value);
+  }
+
+  function loadImage(url) {
+    if (!url) return Promise.reject(new Error('no image'));
+    if (imageCache.has(url)) return imageCache.get(url);
+    const p = new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = url;
+    });
+    cacheSet(imageCache, url, p, 16);
+    p.catch(() => {
+      if (imageCache.get(url) === p) imageCache.delete(url);
+    });
+    return p;
+  }
+
+  function entryImage(entry, width) {
+    if (!entry || !root.RES || !root.RES.thumb) return Promise.resolve(null);
+    const key = (entry.path || '') + ':' + entry.offset + ':' + (entry.size || '') + ':' + width;
+    if (imageCache.has(key)) return imageCache.get(key);
+    const p = root.RES.thumb(entry, width)
+      .then((url) => (url ? loadImage(url) : null))
+      .catch(() => null);
+    cacheSet(imageCache, key, p, 16);
+    return p;
+  }
+
+  function spriteComposite(sprite, body, sheet) {
+    if (!body) return null;
+    const key = [
+      sprite.entry && sprite.entry.path, sprite.entry && sprite.entry.offset,
+      sprite.sheet && sprite.sheet.entry && sprite.sheet.entry.path,
+      sprite.sheet && sprite.sheet.entry && sprite.sheet.entry.offset,
+      sprite.w, sprite.h, sprite.face,
+    ].join('|');
+    if (!sprite.sheet || !sheet) return body;
+    if (compositeCache.has(key)) return compositeCache.get(key);
+    const w = Math.max(1, Math.round(sprite.w || body.naturalWidth));
+    const h = Math.max(1, Math.round(sprite.h || body.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(body, 0, 0, w, h);
+    const cols = sprite.sheet.cols || 6;
+    const cells = sprite.sheet.cells || 1;
+    const idx = Math.max(0, Math.min(cells - 1, (Number(sprite.face) || 1) - 1));
+    ctx.drawImage(
+      sheet,
+      (idx % cols) * sprite.sheet.cellW,
+      Math.floor(idx / cols) * sprite.sheet.cellH,
+      sprite.sheet.cellW,
+      sprite.sheet.cellH,
+      sprite.sheet.faceX || 0,
+      sprite.sheet.faceY || 0,
+      sprite.sheet.cellW,
+      sprite.sheet.cellH
+    );
+    cacheSet(compositeCache, key, canvas, 8);
+    return canvas;
+  }
+
+  async function spriteImage(layer) {
+    const body = await entryImage(layer.entry, layer.w || 900);
+    if (!body) return null;
+    let sheet = null;
+    if (layer.sheet && layer.sheet.entry) {
+      const data = await root.RES.sheet(layer.sheet.entry, 700).catch(() => null);
+      if (data && data.dataUrl) sheet = await loadImage(data.dataUrl).catch(() => null);
+      if (sheet && data) {
+        layer.sheet = Object.assign({}, layer.sheet, data);
+      }
+    }
+    return spriteComposite(layer, body, sheet);
+  }
+
+  function placeholder(ctx, x, y, w, h, label) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,.55)';
+    ctx.setLineDash([6, 5]);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, Math.max(2, w), Math.max(2, h));
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(0,0,0,.35)';
+    ctx.fillRect(x, y, Math.max(2, w), Math.max(2, h));
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    ctx.font = '16px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(String(label || '资源缺失'), x + w / 2, y + h / 2);
+    ctx.restore();
+  }
+
+  function drawBackground(ctx, model, image) {
+    const w = model.width;
+    const h = model.height;
+    const layer = model.layers.find((x) => x.kind === 'bg');
+    if (layer && image) {
+      ctx.save();
+      ctx.translate(w / 2 + layer.tx, h / 2 + layer.ty);
+      ctx.scale(layer.scale, layer.scale);
+      ctx.drawImage(image, -w / 2, -h / 2, w, h);
+      ctx.restore();
+    }
+  }
+
+  function drawCg(ctx, layer, image) {
+    if (!image) return;
+    const w = modelWidth(ctx);
+    const h = modelHeight(ctx);
+    const iw = image.naturalWidth || image.width;
+    const ih = image.naturalHeight || image.height;
+    const fit = Math.min(w / iw, h / ih);
+    const scale = fit * (layer.zoom || 1) * (layer.camDepth ? 2000 / layer.camDepth : 1);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    ctx.drawImage(image, (w - dw) / 2 + (layer.x || 0), (h - dh) / 2 + (layer.y || 0), dw, dh);
+  }
+
+  function modelWidth(ctx) {
+    return ctx.canvas.width;
+  }
+
+  function modelHeight(ctx) {
+    return ctx.canvas.height;
+  }
+
+  function create(model) {
+    const stage = el('div', 'stage stage--canvas' + (model.dark ? ' is-dark' : '') + (model.screen ? ' is-screen-' + model.screen : ''));
+    stage.style.aspectRatio = model.width + ' / ' + model.height;
+    const canvas = el('canvas', 'stage__canvas');
+    canvas.width = model.width;
+    canvas.height = model.height;
+    stage.appendChild(canvas);
+    const overlay = el('div', 'stage__overlay');
+    stage.appendChild(overlay);
+    return stage;
+  }
+
+  function messageHtml(message) {
+    if (!message || !message.textVisible || (!message.text && !message.speaker)) return '';
+    let text = stageTextHtml(message.text || '');
+    if (message.speaker && message.text && !stageHasOuterQuotes(message.text)) text = '「' + text + '」';
+    return (message.speaker ? '<span class="stage__speaker">' + esc(message.speaker) + '</span>' : '') +
+      '<span class="stage__text">' + text + '</span>';
+  }
+
+  async function render(stage, model) {
+    const canvas = stage.querySelector('.stage__canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = model.width;
+    const h = model.height;
+    canvas.width = w;
+    canvas.height = h;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = model.fill || '#efede8';
+    ctx.fillRect(0, 0, w, h);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    if (model.bgRequested) placeholder(ctx, 0, 0, w, h, '背景缺失');
+
+    for (const layer of model.layers) {
+      if (layer.kind === 'bg') {
+        const bg = await entryImage(layer.entry, w);
+        if (bg) drawBackground(ctx, model, bg);
+        else placeholder(ctx, 0, 0, w, h, '背景缺失');
+      } else if (layer.kind === 'sprite') {
+        const image = await spriteImage(layer);
+        if (image) {
+          ctx.drawImage(image, layer.left, layer.top, layer.width, layer.height);
+        } else {
+          placeholder(ctx, layer.left, layer.top, layer.width || 100, layer.height || 100, '立绘缺失');
+        }
+      } else if (layer.kind === 'cg') {
+        const cg = await entryImage(layer.entry, w);
+        if (cg) drawCg(ctx, layer, cg);
+        else placeholder(ctx, 0, 0, w, h, 'CG 缺失');
+      }
+    }
+    if (model.cgRequested) placeholder(ctx, 0, 0, w, h, 'CG 缺失');
+
+    if (model.screen === 'white' || model.screen === 'black') {
+      ctx.fillStyle = model.screen === 'white' ? '#ffffff' : '#000000';
+      ctx.fillRect(0, 0, w, h);
+    } else if (model.screen === 'eyecatch' || model.screen === 'movie') {
+      ctx.fillStyle = 'rgba(247,246,243,.86)';
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    const overlay = stage.querySelector('.stage__overlay');
+    overlay.innerHTML = '';
+    const box = el('div', 'stage__box');
+    if (model.message.mode === 'middle') box.classList.add('is-middle');
+    if (!model.message.boxVisible) box.classList.add('is-bare');
+    if (model.message.textVisible) {
+      box.innerHTML = messageHtml(model.message);
+      overlay.appendChild(box);
+    }
+  }
+
+  root.STAGE_RENDERER = { create, render };
+})(window);

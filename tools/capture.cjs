@@ -1541,6 +1541,58 @@ app.whenReady().then(async () => {
     })()`);
     console.log(JSON.stringify(info, null, 2));
     console.log('console errors:', errors.length ? errors : 'none');
+  } else if (mode === 'm1') {
+    const m1Case = process.env.M1_CASE || 'baseline';
+    const scripts = {
+      baseline: '[bg,500]\n[bs,3,1,0,12,1,m,1600,0,0,1]\n[dia,静态台词]',
+      whitebox: '[white]\n[msg,boxout]\n[dia,白屏台词]',
+      v3d: '[bg,500]\n[v3d,0,0,600]\n[bs,3,1,0,12,1,m,1600,0,0,1]\n[dia,v3d 台词]',
+      cg: '[cg,CG01_1]\n[dia,CG 台词]',
+    };
+    const script = process.env.M1_SCRIPT || scripts[m1Case] || scripts.baseline;
+    const info = await run(`(async () => {
+      try {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        window.DSL.importText(${JSON.stringify(script)}, { target: 'new', name: 'm1' });
+        const scan = await window.shell.scanResources(${JSON.stringify(GAME_DIR)});
+        window.RES.setScan(scan);
+        const mapRes = await window.shell.readMapping(${JSON.stringify(MAP_FILE)});
+        window.MAPPING.load(mapRes);
+        window.PROJECT.mappingChanged();
+        await wait(900);
+        const target = [...document.querySelectorAll('.block[data-type="dia"]')].pop();
+        if (!target) return { error: 'no dia block' };
+        target.click();
+        await wait(1400);
+        const stage = document.querySelector('#preview .stage');
+        const canvas = document.querySelector('#preview .stage__canvas');
+        const box = document.querySelector('#preview .stage__box');
+        const text = document.querySelector('#preview .stage__text');
+        const boxRect = box ? box.getBoundingClientRect() : null;
+        const stageRect = stage ? stage.getBoundingClientRect() : null;
+        let layers = null;
+        try {
+          const hit = typeof window.currentBlock === 'function' ? window.currentBlock() : null;
+          if (hit && typeof window.stageLayers === 'function') {
+            const model = window.stageLayers(hit.scene, hit.block);
+            layers = model.layers.map((layer) => ({ kind: layer.kind, order: layer.order }));
+          }
+        } catch (_) {}
+        return {
+          case: ${JSON.stringify(m1Case)},
+          stageClass: stage ? stage.className : null,
+          canvas: canvas ? { width: canvas.width, height: canvas.height } : null,
+          box: box ? { className: box.className, visible: getComputedStyle(box).display !== 'none' } : null,
+          boxRect: boxRect ? { top: boxRect.top, bottom: boxRect.bottom, left: boxRect.left, right: boxRect.right } : null,
+          stageRect: stageRect ? { top: stageRect.top, bottom: stageRect.bottom, left: stageRect.left, right: stageRect.right } : null,
+          text: text ? text.textContent : null,
+          textColor: text ? getComputedStyle(text).color : null,
+          layers,
+        };
+      } catch (err) { return { error: String(err && err.message || err), stack: err && err.stack }; }
+    })()`);
+    console.log(JSON.stringify(info, null, 2));
+    console.log('console errors:', errors.length ? errors : 'none');
   } else if (mode === 'previewscene') {
     const script = process.env.PREVIEW_SCRIPT || '[bg,500]\\n[bs,3,1,0,12,1,m,1600,0,0,1]\\n[dia,preview]';
     const info = await run(`(async () => {
