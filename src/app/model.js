@@ -126,13 +126,20 @@
       spriteOrder: (st.spriteOrder || []).slice(),
       layerOrder: (st.layerOrder || []).slice(),
       camera: Object.assign({}, st.camera),
+      motion: Object.assign({}, st.motion),
+      shake: st.shake ? Object.assign({}, st.shake) : null,
     });
   }
 
   function stageState(scene, block, opts) {
     if (stageStateCache.has(block.id)) return stageStateCache.get(block.id);
     const bulk = !opts || opts.bulk !== false;
-    const st = { bg: null, cg: null, cgData: null, msg: 'normal', sprites: {}, spriteOrder: [], layerOrder: [], bgm: null, se: null, text: '', speaker: '', screen: null, camera: { x: 0, y: 0, z: 0 } };
+    const st = {
+      bg: null, cg: null, cgData: null, msg: 'normal', sprites: {}, spriteOrder: [], layerOrder: [],
+      bgm: null, se: null, text: '', speaker: '', screen: null, screenAlpha: 1,
+      camera: { x: 0, y: 0, z: 0 }, motion: { x: 0, y: 0, z: 0 }, shake: null,
+      snow: null, fog: false, effect: null,
+    };
     let speakerRun = '';
     const run = (b) => {
       const d = b.data || {};
@@ -189,6 +196,8 @@
           face: d.face,
           pose: d.pose,
           cloth: d.cloth,
+          alpha: prev ? prev.alpha : 255,
+          tint: prev ? prev.tint : null,
           thumb: pick && pick.body ? pick.body.thumb : prev && prev.thumb,
           entry: pick && pick.body ? pick.body.entry : prev && prev.entry,
           w: pick && pick.body ? pick.body.w : prev && prev.w,
@@ -211,6 +220,12 @@
           sp.y = (Number(sp.y) || 0) + (Number(d.dy) || 0);
           if (d.z !== '' && d.z != null) sp.z = d.z;
         }
+      } else if (b.type === 'bs_color') {
+        const sp = st.sprites[d.cha];
+        if (sp) sp.tint = { r: Number(d.r) || 0, g: Number(d.g) || 0, b: Number(d.b) || 0 };
+      } else if (b.type === 'bs_ani') {
+        const sp = st.sprites[d.cha];
+        if (sp) sp.ani = d.no;
       } else if (b.type === 'bs_fade' || b.type === 'bsfade') {
         if (b.type === 'bsfade') {
           st.sprites = {};
@@ -239,9 +254,22 @@
         ['x', 'y', 'z'].forEach((k) => {
           if (d[k] !== '' && d[k] != null) st.camera[k] = Number(d[k]) || 0;
         });
+      } else if (b.type === 'motion') {
+        ['x', 'y', 'z'].forEach((k) => {
+          if (d[k] !== '' && d[k] != null) st.motion[k] = Number(d[k]) || 0;
+        });
+      } else if (b.type === 'shake') {
+        st.shake = { num: Number(d.num) || 1, mode: d.mode, width: Number(d.width) || 0 };
+      } else if (b.type === 'snow') {
+        st.snow = d.no === '' || d.no == null ? null : d.no;
+      } else if (b.type === 'fog') {
+        st.fog = true;
+      } else if (b.type === 'effect') {
+        st.effect = { no: d.no, time: Number(d.time) || 0 };
       } else if (b.type === 'white' || b.type === 'black') {
         // DSL 语义：颜色屏强制清空背景、CG、立绘；颜色屏本身保留。
         st.screen = b.type;
+        st.screenAlpha = 1;
         st.bg = null;
         st.bgDiff = null;
         st.cg = null;
@@ -599,6 +627,8 @@
         kind: 'sprite', order: seqOf('sprite:' + String(s.cha), 1000 + layers.length), key: String(s.cha), cha: s.cha,
         entry: s.entry, sheet: s.sheet, face: s.face, w: s.w, h: s.h,
         left, top, width, height, scale, z: baseZ + frame.z,
+        alpha: s.alpha == null ? 255 : Number(s.alpha),
+        tint: s.tint || null,
       });
     });
 
@@ -626,6 +656,13 @@
       cgRequested: !!st.cg && !cgEntry,
       layers,
       screen: st.screen || '',
+      screenAlpha: st.screenAlpha == null ? 1 : Number(st.screenAlpha),
+      motion: st.motion || { x: 0, y: 0, z: 0 },
+      shake: st.shake || null,
+      snow: st.snow || null,
+      fog: !!st.fog,
+      effect: st.effect || null,
+      effectFlash: st.effectFlash || 0,
       message: {
         mode: st.msg,
         speaker: st.speaker || '',
@@ -704,6 +741,18 @@
     for (const ch of CHAPTERS) {
       for (const sc of ch.scenes || []) {
         if (flatten(sc.blocks).some((b) => b.id === blockId)) return { chapter: ch, scene: sc };
+      }
+    }
+    return null;
+  }
+
+  function previousBlock(blockId) {
+    for (const ch of CHAPTERS) {
+      for (const sc of ch.scenes || []) {
+        const list = flatten(sc.blocks);
+        const at = list.findIndex((b) => b.id === blockId);
+        if (at > 0) return { chapter: ch, scene: sc, block: list[at - 1] };
+        if (at === 0) return null;
       }
     }
     return null;

@@ -85,6 +85,60 @@ let bgmKey = '';
 let bgmPaused = false;
 let bgmToken = 0;
 const bgmUrls = new Map();
+const sfxUrls = new Map();
+const sfxAudios = [];
+let lastSfxBlock = '';
+
+function audioEntry(kind, no) {
+  if (no == null || no === '') return null;
+  if (!window.MAPPING || !window.MAPPING.has() || !window.RES || window.RES.mode() !== 'scan') return null;
+  const file = kind === 'voice' ? window.MAPPING.voiceFile(no) : window.MAPPING.audioFile(kind, no);
+  if (!file) return null;
+  return window.RES.find(file);
+}
+
+function audioUrl(entry) {
+  const key = (entry.path || '') + ':' + entry.offset + ':' + entry.size;
+  if (sfxUrls.has(key)) return sfxUrls.get(key);
+  if (!window.shell || !window.shell.loadAudio) return Promise.resolve(null);
+  const p = window.shell
+    .loadAudio({ file: entry.path, off: entry.offset, size: entry.size })
+    .then((res) => {
+      if (!res || !res.bytes) return null;
+      const mime = res.magic === 'RIFF' ? 'audio/wav' : res.magic === 'ID3' ? 'audio/mpeg' : 'audio/ogg';
+      return URL.createObjectURL(new Blob([res.bytes], { type: mime }));
+    })
+    .catch(() => null);
+  sfxUrls.set(key, p);
+  return p;
+}
+
+function playSfx(kind, no) {
+  const hit = audioEntry(kind, no);
+  if (!hit) return;
+  audioUrl(hit.entry).then((url) => {
+    if (!url) return;
+    const audio = new Audio(url);
+    audio.volume = 0.82;
+    sfxAudios.push(audio);
+    while (sfxAudios.length > 8) {
+      const old = sfxAudios.shift();
+      try {
+        old.pause();
+      } catch (_) {}
+    }
+    audio.play().catch(() => {});
+  });
+}
+
+function playBlockAudio(block) {
+  if (!block) return;
+  if (block.type === 'se' && block.data && block.data.no !== '' && block.data.no != null && block.data.mode !== 'end') {
+    playSfx('se', block.data.no);
+  } else if (block.type === 'cha' && block.data && block.data.voice !== '' && block.data.voice != null) {
+    playSfx('voice', block.data.voice);
+  }
+}
 
 function previewClamp(n, min, max) {
   return Math.max(min, Math.min(max, n));
@@ -474,18 +528,44 @@ function renderPreview(opts) {
     return;
   }
   previewBlockId = hit.block.id;
+  if (lastSfxBlock !== hit.block.id) {
+    lastSfxBlock = hit.block.id;
+    playBlockAudio(hit.block);
+  }
   previewEmpty.hidden = true;
   const st = stageState(hit.scene, hit.block, { bulk });
   previewPending.innerHTML = '';
   let card = null;
   let ready = Promise.resolve();
   if (window.STAGE_RENDERER && typeof stageLayers === 'function') {
-    const model = stageLayers(hit.scene, hit.block, st);
     const body = previewEl && previewEl.querySelector('.preview__body');
-    if (body) body.style.aspectRatio = model.width + ' / ' + model.height;
-    card = window.STAGE_RENDERER.create(model);
-    previewPending.appendChild(card);
-    ready = window.STAGE_RENDERER.render(card, model);
+    const playable = window.STAGE_ANIMATOR && typeof window.STAGE_ANIMATOR.play === 'function';
+    const prev = typeof previousBlock === 'function' ? previousBlock(hit.block.id) : null;
+    const animated = playable && prev && window.STAGE_ANIMATOR.durationOf(hit.block) > 0;
+    if (animated) {
+      // 1→3 的规则：先瞬间显示 2 的状态，再只播放 2→3。
+      const startState = stageState(prev.scene, prev.block);
+      const startModel = stageLayers(prev.scene, prev.block, startState);
+      if (body) body.style.aspectRatio = startModel.width + ' / ' + startModel.height;
+      card = window.STAGE_RENDERER.create(startModel);
+      previewStage.replaceChildren(card);
+      syncBgm(st.bgm);
+      ready = window.STAGE_RENDERER.render(card, startModel)
+        .then(() => {
+          if (token !== previewRenderToken) return null;
+          return window.STAGE_ANIMATOR.play(card, hit.scene, hit.block, {
+            token: () => token === previewRenderToken,
+          });
+        });
+    } else {
+      const model = stageLayers(hit.scene, hit.block, st);
+      if (body) body.style.aspectRatio = model.width + ' / ' + model.height;
+      card = window.STAGE_RENDERER.create(model);
+      previewPending.appendChild(card);
+      ready = playable
+        ? window.STAGE_ANIMATOR.play(card, hit.scene, hit.block, { token: () => token === previewRenderToken })
+        : window.STAGE_RENDERER.render(card, model);
+    }
   } else {
     card = stageCard(hit.scene, hit.block, st);
     previewPending.appendChild(card);

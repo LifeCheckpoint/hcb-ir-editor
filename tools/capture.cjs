@@ -1598,6 +1598,75 @@ app.whenReady().then(async () => {
     })()`);
     console.log(JSON.stringify(info, null, 2));
     console.log('console errors:', errors.length ? errors : 'none');
+  } else if (mode === 'm2') {
+    const script = '[bg,500]\n[bs,3,1,0,12,1,m,1600,0,0,1]\n[bs_move,3,120,0,,1200]\n[v3d,0,0,600,1200]\n[dia,m2]';
+    const info = await run(`(async () => {
+      try {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        window.DSL.importText(${JSON.stringify(script)}, { target: 'new', name: 'm2' });
+        const scan = await window.shell.scanResources(${JSON.stringify(GAME_DIR)});
+        window.RES.setScan(scan);
+        const mapRes = await window.shell.readMapping(${JSON.stringify(MAP_FILE)});
+        window.MAPPING.load(mapRes);
+        window.PROJECT.mappingChanged();
+        await wait(900);
+        const move = [...document.querySelectorAll('.block[data-type="bs_move"]')].pop();
+        if (!move) return { error: 'no bs_move block' };
+        move.click();
+        await wait(30);
+        const moveHit = window.currentBlock ? window.currentBlock() : null;
+        const prev = moveHit ? window.previousBlock(moveHit.block.id) : null;
+        const prevState = prev ? window.stageState(prev.scene, prev.block) : null;
+        await wait(90);
+        const mid = window.STAGE_ANIMATOR && window.STAGE_ANIMATOR.current;
+        await wait(700);
+        const end = window.STAGE_ANIMATOR && window.STAGE_ANIMATOR.current;
+        const v3d = [...document.querySelectorAll('.block[data-type="v3d"]')].pop();
+        let v3dEnd = null;
+        if (v3d) {
+          v3d.click();
+          await wait(800);
+          const cur = window.STAGE_ANIMATOR && window.STAGE_ANIMATOR.current;
+          v3dEnd = cur ? { t: cur.t, camera: cur.state.camera } : null;
+        }
+        return {
+          prev: prev ? { type: prev.block.type, x: prevState && prevState.sprites['3'] && prevState.sprites['3'].x } : null,
+          mid: mid ? { t: mid.t, x: mid.state.sprites['3'] && mid.state.sprites['3'].x, camera: mid.state.camera } : null,
+          end: end ? { t: end.t, x: end.state.sprites['3'] && end.state.sprites['3'].x, camera: end.state.camera } : null,
+          v3d: v3dEnd,
+        };
+      } catch (err) { return { error: String(err && err.message || err), stack: err && err.stack }; }
+    })()`);
+    console.log(JSON.stringify(info, null, 2));
+    console.log('console errors:', errors.length ? errors : 'none');
+  } else if (mode === 'm3') {
+    const script = '[bg,500]\n[bs,3,1,0,12,1,m,1600,0,0,1]\n[bs_color,3,255,80,40]\n[snow,1]\n[dia,m3]';
+    const info = await run(`(async () => {
+      try {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        window.DSL.importText(${JSON.stringify(script)}, { target: 'new', name: 'm3' });
+        const scan = await window.shell.scanResources(${JSON.stringify(GAME_DIR)});
+        window.RES.setScan(scan);
+        const mapRes = await window.shell.readMapping(${JSON.stringify(MAP_FILE)});
+        window.MAPPING.load(mapRes);
+        window.PROJECT.mappingChanged();
+        await wait(900);
+        const dia = [...document.querySelectorAll('.block[data-type="dia"]')].pop();
+        if (!dia) return { error: 'no dia block' };
+        dia.click();
+        await wait(1400);
+        const hit = window.currentBlock();
+        const model = hit ? window.stageLayers(hit.scene, hit.block) : null;
+        const sprite = model && model.layers.find((x) => x.kind === 'sprite');
+        return {
+          tint: sprite ? sprite.tint : null,
+          snow: model ? model.snow : null,
+          canvas: !!document.querySelector('#preview .stage__canvas'),
+        };
+      } catch (err) { return { error: String(err && err.message || err), stack: err && err.stack }; }
+    })()`);
+    console.log(JSON.stringify(info, null, 2));
+    console.log('console errors:', errors.length ? errors : 'none');
   } else if (mode === 'previewscene') {
     const script = process.env.PREVIEW_SCRIPT || '[bg,500]\\n[bs,3,1,0,12,1,m,1600,0,0,1]\\n[dia,preview]';
     const info = await run(`(async () => {

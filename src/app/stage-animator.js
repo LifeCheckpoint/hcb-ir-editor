@@ -1,0 +1,130 @@
+/* ==========================================================================
+   M2 时间预览：只做“前一块状态 → 当前块状态”的一段插值。
+   选中 3 号块时不会从当前停留的 1 号块补 1→2，
+   而是直接取 2 号块的状态作为起点，再播放 2→3。
+   ========================================================================== */
+
+(function (root) {
+  'use strict';
+
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const num = (v, fallback) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  };
+
+  function durationOf(block) {
+    if (!block) return 0;
+    const d = block.data || {};
+    if (block.type === 'bs_move' || block.type === 'v3d' || block.type === 'motion' || block.type === 'effect') {
+      return Math.max(0, num(d.time, 0));
+    }
+    if (block.type === 'bs_fade' || block.type === 'bsfade') return 300;
+    if (block.type === 'white' || block.type === 'black') return 400;
+    if (block.type === 'shake') return 300;
+    return 0;
+  }
+
+  function cloneState(state) {
+    const sprites = {};
+    Object.keys(state.sprites || {}).forEach((key) => {
+      sprites[key] = Object.assign({}, state.sprites[key]);
+    });
+    return Object.assign({}, state, {
+      sprites,
+      spriteOrder: (state.spriteOrder || []).slice(),
+      layerOrder: (state.layerOrder || []).slice(),
+      camera: Object.assign({}, state.camera),
+      motion: Object.assign({}, state.motion),
+      shake: state.shake ? Object.assign({}, state.shake) : null,
+    });
+  }
+
+  function interpolateState(start, end, block, t) {
+    const fade = block && (block.type === 'bs_fade' || block.type === 'bsfade');
+    const screenFade = block && (block.type === 'white' || block.type === 'black');
+    if (screenFade) {
+      const state = cloneState(start);
+      state.screen = end.screen;
+      state.screenAlpha = t;
+      return state;
+    }
+    const state = cloneState(end);
+    state.camera.x = lerp(num(start.camera.x, 0), num(end.camera.x, 0), t);
+    state.camera.y = lerp(num(start.camera.y, 0), num(end.camera.y, 0), t);
+    state.camera.z = lerp(num(start.camera.z, 0), num(end.camera.z, 0), t);
+    state.motion.x = lerp(num(start.motion.x, 0), num(end.motion.x, 0), t);
+    state.motion.y = lerp(num(start.motion.y, 0), num(end.motion.y, 0), t);
+    state.motion.z = lerp(num(start.motion.z, 0), num(end.motion.z, 0), t);
+
+    const keys = new Set([...Object.keys(start.sprites || {}), ...Object.keys(end.sprites || {})]);
+    const sprites = {};
+    keys.forEach((key) => {
+      const a = start.sprites[key];
+      const b = end.sprites[key];
+      if (a && b) {
+        const s = Object.assign({}, b);
+        s.x = lerp(num(a.x, 0), num(b.x, 0), t);
+        s.y = lerp(num(a.y, 0), num(b.y, 0), t);
+        s.z = num(b.z, a.z);
+        s.alpha = lerp(a.alpha == null ? 255 : a.alpha, b.alpha == null ? 255 : b.alpha, t);
+        s.tint = b.tint || a.tint || null;
+        sprites[key] = s;
+      } else if (b) {
+        sprites[key] = Object.assign({}, b);
+      } else if (a && fade) {
+        const s = Object.assign({}, a);
+        s.alpha = lerp(a.alpha == null ? 255 : a.alpha, 0, t);
+        sprites[key] = s;
+      }
+    });
+    state.sprites = sprites;
+    state.spriteOrder = fade ? (start.spriteOrder || []).slice() : (end.spriteOrder || []).slice();
+    state.layerOrder = fade ? (start.layerOrder || []).slice() : (end.layerOrder || []).slice();
+    if (block && block.type === 'shake') {
+      const width = num(block.data.width, 0) || 12;
+      state.motion.x += Math.sin(t * Math.PI * 8) * width * (1 - t);
+    }
+    if (block && block.type === 'effect') {
+      state.effectFlash = Math.sin(Math.PI * t);
+    }
+    return state;
+  }
+
+  function play(stage, scene, block, opts) {
+    const token = opts && opts.token;
+    const isCurrent = () => !token || token() !== false;
+    const prev = typeof previousBlock === 'function' ? previousBlock(block.id) : null;
+    if (!prev) {
+      const end = stageState(scene, block);
+      return root.STAGE_RENDERER.render(stage, stageLayers(scene, block, end));
+    }
+    const start = stageState(prev.scene, prev.block);
+    const end = stageState(scene, block);
+    const duration = durationOf(block);
+    if (!duration) {
+      return root.STAGE_RENDERER.render(stage, stageLayers(scene, block, end));
+    }
+    const startModel = stageLayers(prev.scene, prev.block, start);
+    const endModel = stageLayers(scene, block, end);
+    const preload = Promise.all([
+      root.STAGE_RENDERER.prepare(startModel),
+      root.STAGE_RENDERER.prepare(endModel),
+    ]);
+    return preload.then(() => new Promise((resolve) => {
+      const begun = performance.now();
+      const frame = async (now) => {
+        if (!isCurrent()) return resolve();
+        const t = Math.max(0, Math.min(1, (now - begun) / duration));
+        const state = interpolateState(start, end, block, t);
+        root.STAGE_ANIMATOR.current = { t, blockId: block.id, state };
+        await root.STAGE_RENDERER.render(stage, stageLayers(scene, block, state));
+        if (t >= 1 || !isCurrent()) resolve();
+        else requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+    }));
+  }
+
+  root.STAGE_ANIMATOR = { play, durationOf, interpolateState };
+})(window);

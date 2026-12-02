@@ -181,6 +181,59 @@
       '<span class="stage__text">' + text + '</span>';
   }
 
+  function tintedImage(image, tint) {
+    if (!tint || (!tint.r && !tint.g && !tint.b)) return image;
+    const key = 'tint:' + (tint.r || 0) + ':' + (tint.g || 0) + ':' + (tint.b || 0) + ':' + (image.src || '').slice(-40);
+    if (imageCache.has(key)) return imageCache.get(key);
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth || image.width;
+    canvas.height = image.naturalHeight || image.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(image, 0, 0);
+    ctx.globalCompositeOperation = 'source-in';
+    ctx.fillStyle = 'rgb(' + (tint.r || 0) + ',' + (tint.g || 0) + ',' + (tint.b || 0) + ')';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    imageCache.set(key, canvas);
+    return canvas;
+  }
+
+  function drawSnow(ctx, model) {
+    if (!model.snow && !model.fog) return;
+    const w = ctx.canvas.width;
+    const h = ctx.canvas.height;
+    const count = model.snow ? 90 : 40;
+    let seed = Number(model.snow) || 1;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    ctx.save();
+    if (model.fog) {
+      const grad = ctx.createLinearGradient(0, h * 0.35, 0, h);
+      grad.addColorStop(0, 'rgba(235,242,245,0)');
+      grad.addColorStop(1, 'rgba(235,242,245,.28)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.fillStyle = model.fog ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.8)';
+    for (let i = 0; i < count; i += 1) {
+      const x = rand() * w;
+      const y = rand() * h;
+      const r = 1 + rand() * 2.5;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  async function prepare(model) {
+    for (const layer of model.layers) {
+      if (layer.kind === 'bg' || layer.kind === 'cg') await entryImage(layer.entry, model.width);
+      else if (layer.kind === 'sprite') await spriteImage(layer);
+    }
+  }
+
   async function render(stage, model) {
     const canvas = stage.querySelector('.stage__canvas');
     if (!canvas) return;
@@ -194,6 +247,9 @@
     ctx.fillRect(0, 0, w, h);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
+    const motion = model.motion || { x: 0, y: 0, z: 0 };
+    ctx.save();
+    ctx.translate(Number(motion.x) || 0, Number(motion.y) || 0);
 
     if (model.bgRequested) placeholder(ctx, 0, 0, w, h, '背景缺失');
 
@@ -205,7 +261,10 @@
       } else if (layer.kind === 'sprite') {
         const image = await spriteImage(layer);
         if (image) {
-          ctx.drawImage(image, layer.left, layer.top, layer.width, layer.height);
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(1, (layer.alpha == null ? 255 : layer.alpha) / 255));
+          ctx.drawImage(tintedImage(image, layer.tint), layer.left, layer.top, layer.width, layer.height);
+          ctx.restore();
         } else {
           placeholder(ctx, layer.left, layer.top, layer.width || 100, layer.height || 100, '立绘缺失');
         }
@@ -215,14 +274,26 @@
         else placeholder(ctx, 0, 0, w, h, 'CG 缺失');
       }
     }
+    ctx.restore();
     if (model.cgRequested) placeholder(ctx, 0, 0, w, h, 'CG 缺失');
+    drawSnow(ctx, model);
 
     if (model.screen === 'white' || model.screen === 'black') {
+      ctx.save();
+      ctx.globalAlpha = model.screenAlpha == null ? 1 : model.screenAlpha;
       ctx.fillStyle = model.screen === 'white' ? '#ffffff' : '#000000';
       ctx.fillRect(0, 0, w, h);
+      ctx.restore();
     } else if (model.screen === 'eyecatch' || model.screen === 'movie') {
       ctx.fillStyle = 'rgba(247,246,243,.86)';
       ctx.fillRect(0, 0, w, h);
+    }
+    if (model.effectFlash > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, model.effectFlash);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
     }
 
     const overlay = stage.querySelector('.stage__overlay');
@@ -236,5 +307,5 @@
     }
   }
 
-  root.STAGE_RENDERER = { create, render };
+  root.STAGE_RENDERER = { create, render, prepare };
 })(window);
