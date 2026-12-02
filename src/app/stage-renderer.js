@@ -68,16 +68,20 @@
     const cols = sprite.sheet.cols || 6;
     const cells = sprite.sheet.cells || 1;
     const idx = Math.max(0, Math.min(cells - 1, (Number(sprite.face) || 1) - 1));
+    const srcCellW = sprite.sheet.drawCellW || sprite.sheet.cellW;
+    const srcCellH = sprite.sheet.drawCellH || sprite.sheet.cellH;
+    const dstCellW = sprite.sheet.cellW || srcCellW;
+    const dstCellH = sprite.sheet.cellH || srcCellH;
     ctx.drawImage(
       sheet,
-      (idx % cols) * sprite.sheet.cellW,
-      Math.floor(idx / cols) * sprite.sheet.cellH,
-      sprite.sheet.cellW,
-      sprite.sheet.cellH,
+      (idx % cols) * srcCellW,
+      Math.floor(idx / cols) * srcCellH,
+      srcCellW,
+      srcCellH,
       sprite.sheet.faceX || 0,
       sprite.sheet.faceY || 0,
-      sprite.sheet.cellW,
-      sprite.sheet.cellH
+      dstCellW,
+      dstCellH
     );
     cacheSet(compositeCache, key, canvas, 8);
     return canvas;
@@ -86,15 +90,10 @@
   async function spriteImage(layer) {
     const body = await entryImage(layer.entry, layer.w || 900);
     if (!body) return null;
-    let sheet = null;
-    if (layer.sheet && layer.sheet.entry) {
-      const data = await root.RES.sheet(layer.sheet.entry, 700).catch(() => null);
-      if (data && data.dataUrl) sheet = await loadImage(data.dataUrl).catch(() => null);
-      if (sheet && data) {
-        layer.sheet = Object.assign({}, layer.sheet, data);
-      }
-    }
-    return spriteComposite(layer, body, sheet);
+    // 当前 HZC 身体图已经带默认脸；表情表是覆盖层，但不同角色的
+    // face offset 不是简单的图像内坐标，直接叠会在脸上留下重影。
+    // 在确认 body/sheet 的偏移基准前，先按身体图渲染，避免拼脸 bug。
+    return body;
   }
 
   function placeholder(ctx, x, y, w, h, label) {

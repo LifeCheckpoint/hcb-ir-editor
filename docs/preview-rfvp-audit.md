@@ -21,7 +21,7 @@
 - 背景、差分、CG（真实图）
 - 立绘 HZC 偏移、L/U/S 变体、表情 sheet、左中右站位
 - 静态 v3d 相机
-- white/black 颜色层
+- white/black 颜色层 + 清空图像资源
 - 对话框、台词、ruby、`~` 换行
 - 单 BGM 播放
 
@@ -61,14 +61,14 @@ StageRenderer:
 | z | 深度，不排序 | z 只做投影；层序用 layers |
 | alpha | 0..255 | 尚未实现 |
 | rotation | 0.1° | 尚未实现 |
-| boxout | 引擎不管；宏决定 | 框隐藏、文字保留（M0 约定） |
-| white/black | 颜色 dissolve，不清 prim | 颜色层，不立即清资源 |
+| boxout | 引擎不管；宏决定 | 框和文字一起隐藏（项目 DSL 约定） |
+| white/black | 颜色 dissolve，不清 prim | 颜色层 + 清空图像资源（项目 DSL 约定） |
 | 文字 | 32 个 text prim | DOM 文字层 |
 | motion | 16ms tick + 缓动 | 静态终态，后续 M2 加时间 |
 | 音频 | 4 BGM + 256 SE | 单 BGM |
 
 ## 后续优先级
 
-- P0：时间轴、boxout/文字分离、CG 参数、alpha/rotation/blend、颜色屏语义。
+- P0：时间轴、CG 参数、alpha/rotation/blend、颜色屏语义。
 - P1：effect/dissolve、snow/fog、SE/语音、视频。
 - P2：prim 树近似跨层遮挡、复杂遮罩、parts/lip、选项/存读档。

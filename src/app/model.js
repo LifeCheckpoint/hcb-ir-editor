@@ -240,9 +240,15 @@
           if (d[k] !== '' && d[k] != null) st.camera[k] = Number(d[k]) || 0;
         });
       } else if (b.type === 'white' || b.type === 'black') {
-        // RFVP 引擎层是颜色 Dissolve，不清 prim；旧场景留在颜色层下面，
-        // 后续 bg/bs/cg 会按脚本重新建立画面。
+        // DSL 语义：颜色屏强制清空背景、CG、立绘；颜色屏本身保留。
         st.screen = b.type;
+        st.bg = null;
+        st.bgDiff = null;
+        st.cg = null;
+        st.cgData = null;
+        st.sprites = {};
+        st.spriteOrder = [];
+        st.layerOrder = [];
       } else if (b.type === 'eyecatch' || b.type === 'movie') {
         st.screen = b.type;
       }
@@ -625,7 +631,7 @@
         speaker: st.speaker || '',
         text: st.text || '',
         boxVisible: !boxout,
-        textVisible: !!(st.text || st.speaker),
+        textVisible: !boxout && !!(st.text || st.speaker),
       },
     };
   }

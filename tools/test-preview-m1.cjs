@@ -66,9 +66,7 @@ try {
 
   runCase('whitebox', '[white]\n[msg,boxout]\n[dia,白屏台词]', (info) => {
     check('white screen', /is-screen-white/.test(info.stageClass || ''), info);
-    check('boxout hides frame only', /is-bare/.test(info.box.className || ''), info);
-    check('white text survives', info.text === '白屏台词', info);
-    check('white text dark', /43, 42, 39/.test(info.textColor || ''), info);
+    check('boxout hides box and text', !info.box && !info.text, info);
   });
 
   runCase('middle', '[msg,middle]\n[dia,中间台词]', (info) => {
@@ -94,7 +92,7 @@ try {
     check('missing bg canvas', info.canvas && info.canvas.width === 1600, info);
   });
 
-  runCase('black', '[black]\n[msg,boxout]\n[dia,黑屏台词]', (info) => {
+  runCase('black', '[black]\n[dia,黑屏台词]', (info) => {
     check('black screen', /is-screen-black/.test(info.stageClass || ''), info);
     check('black text', info.text === '黑屏台词', info);
   });
