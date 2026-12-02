@@ -102,6 +102,11 @@ try {
     check('sprite then cg order', kinds.join(',') === 'sprite,cg', info);
   });
 
+  runCase('spriteface', '[bg,500]\n[bs,14,1,0,29,1,m,1600,-400,-400,1]\n[dia,表情]', (info) => {
+    check('sprite face canvas', info.canvas && info.canvas.width === 1600, info);
+    check('sprite face text', info.text === '表情', info);
+  });
+
   console.log('all M1 preview checks passed');
 } catch (err) {
   console.error('M1 preview check failed:', String(err && err.message || err));

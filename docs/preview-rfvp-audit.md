@@ -64,6 +64,7 @@ StageRenderer:
 | boxout | 引擎不管；宏决定 | 框和文字一起隐藏（项目 DSL 约定） |
 | white/black | 颜色 dissolve，不清 prim | 颜色层 + 清空图像资源（项目 DSL 约定） |
 | 文字 | 32 个 text prim | DOM 文字层 |
+| 表情 | PartsSelect 按 parts offset 做矩形像素拷贝 | Canvas 先清目标矩形，再贴 sheet 格 |
 | motion | 16ms tick + 缓动 | 静态终态，后续 M2 加时间 |
 | 音频 | 4 BGM + 256 SE | 单 BGM |
 

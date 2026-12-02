@@ -72,6 +72,9 @@
     const srcCellH = sprite.sheet.drawCellH || sprite.sheet.cellH;
     const dstCellW = sprite.sheet.cellW || srcCellW;
     const dstCellH = sprite.sheet.cellH || srcCellH;
+    // RFVP 的 PartsSelect 是矩形像素拷贝（连同透明像素一起覆盖），
+    // 不是 Canvas 默认的 alpha 混合；先清掉目标矩形，避免身体底图的默认脸透出来。
+    ctx.clearRect(sprite.sheet.faceX || 0, sprite.sheet.faceY || 0, dstCellW, dstCellH);
     ctx.drawImage(
       sheet,
       (idx % cols) * srcCellW,
@@ -90,9 +93,18 @@
   async function spriteImage(layer) {
     const body = await entryImage(layer.entry, layer.w || 900);
     if (!body) return null;
-    // HZC 的 body 图本身已经带默认脸；表情 sheet 的 offset 是 Parts 贴图坐标，
-    // 直接叠到 body 上会留下重影。先显示身体图，表情覆盖层待 Parts 坐标确认后恢复。
-    return body;
+    let sheet = null;
+    if (layer.sheet && layer.sheet.entry) {
+      const data = await root.RES.sheet(layer.sheet.entry, 700).catch(() => null);
+      if (data && data.dataUrl) sheet = await loadImage(data.dataUrl).catch(() => null);
+      if (sheet && data) {
+        layer.sheet = Object.assign({}, layer.sheet, data, {
+          drawCellW: data.tw,
+          drawCellH: data.th,
+        });
+      }
+    }
+    return spriteComposite(layer, body, sheet);
   }
 
   function placeholder(ctx, x, y, w, h, label) {
