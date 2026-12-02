@@ -95,12 +95,16 @@
     if (!body) return null;
     let sheet = null;
     if (layer.sheet && layer.sheet.entry) {
-      const data = await root.RES.sheet(layer.sheet.entry, 700).catch(() => null);
+      // 关键：按整张表情表的原生宽度解码，让每个 cell 都是整数像素。
+      // 先解码成 700px 再放大回原生尺寸会引入 0.5px 级采样误差，
+      // 表情边缘（头发/脸框）就会出现一条细线或漂移。
+      const nativeW = (layer.sheet.cellW || 1) * (layer.sheet.cols || 6);
+      const data = await root.RES.sheet(layer.sheet.entry, nativeW).catch(() => null);
       if (data && data.dataUrl) sheet = await loadImage(data.dataUrl).catch(() => null);
       if (sheet && data) {
         layer.sheet = Object.assign({}, layer.sheet, data, {
-          drawCellW: data.tw,
-          drawCellH: data.th,
+          drawCellW: data.cellW,
+          drawCellH: data.cellH,
         });
       }
     }
