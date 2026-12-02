@@ -90,9 +90,8 @@
   async function spriteImage(layer) {
     const body = await entryImage(layer.entry, layer.w || 900);
     if (!body) return null;
-    // 当前 HZC 身体图已经带默认脸；表情表是覆盖层，但不同角色的
-    // face offset 不是简单的图像内坐标，直接叠会在脸上留下重影。
-    // 在确认 body/sheet 的偏移基准前，先按身体图渲染，避免拼脸 bug。
+    // HZC 的 body 图本身已经带默认脸；表情 sheet 的 offset 是 Parts 贴图坐标，
+    // 直接叠到 body 上会留下重影。先显示身体图，表情覆盖层待 Parts 坐标确认后恢复。
     return body;
   }
 
