@@ -42,7 +42,8 @@
   }
 
   function currentEasing() {
-    return (root.PROJECT_SETTINGS && root.PROJECT_SETTINGS.get().preview.easing) || 'linear';
+    const settings = root.PROJECT_SETTINGS && root.PROJECT_SETTINGS.get();
+    return (settings && settings.preview && settings.preview.easing) || 'linear';
   }
 
   function durationOf(block) {
