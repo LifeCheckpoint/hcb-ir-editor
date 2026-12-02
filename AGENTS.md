@@ -29,3 +29,5 @@ hcb outline
 剧情写入用 `apply`；资源根和映射表用 `project configure` / `mapping refresh`。它们都使用临时文件 + rename，失败不会改项目。  
 改完 `.toml` 必须 `mapping refresh`，否则项目里的映射快照还是旧的。  
 `render` 输出 PNG，但图片查看使用宿主已有工具，不要新增图片工具。
+
+构建 portable 时 `afterAllArtifactBuild` 会自动生成 `*-agent-kit.zip`；单独重打包用 `npm run pack:agent`。

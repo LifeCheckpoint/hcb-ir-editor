@@ -331,6 +331,20 @@ node bin/hcb.cjs outline project.hcbproj --json
 
 安装版：安装目录里的 `hcb.cmd`（等价于 `hcb-ir-editor.exe --agent`）；CLI 和 skill 在 `resources/agent/` 下，`hcb docs --json` 会返回实际路径。
 
+构建 portable 时还会自动生成一个 Agent 免安装压缩包：
+
+```bash
+npm run dist:portable
+# dist/hcb-ir-editor-<version>-portable.exe
+# dist/hcb-ir-editor-<version>-agent-kit.zip
+```
+
+压缩包内是 `hcb-ir-editor.exe`、`hcb.cmd`、`resources/`（含 CLI）和 `agent/skill/` 文档；解压后直接运行 `hcb.cmd`。单独补生成：
+
+```bash
+npm run pack:agent
+```
+
 ```bash
 node bin/hcb.cjs outline project.hcbproj --json
 node bin/hcb.cjs project project.hcbproj configure --root "D:/game" --mapping mappings/zhongxiaye.toml --json

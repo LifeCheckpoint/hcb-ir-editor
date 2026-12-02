@@ -23,6 +23,7 @@
     "dist": "electron-builder --win",
     "dist:installer": "electron-builder --win nsis",
     "dist:portable": "electron-builder --win portable",
+    "pack:agent": "node tools/pack-agent-kit.cjs",
     "dist:dir": "electron-builder --dir"
   },
   "devDependencies": {

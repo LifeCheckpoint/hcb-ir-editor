@@ -3,6 +3,7 @@ productName: hcb-ir-editor
 copyright: Copyright © 2026 LifeCheckpoint
 directories:
   output: dist
+afterAllArtifactBuild: tools/pack-agent-kit.cjs
 extraFiles:
   - from: build/hcb.cmd
     to: hcb.cmd
