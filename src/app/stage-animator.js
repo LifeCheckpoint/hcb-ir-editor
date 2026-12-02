@@ -13,6 +13,38 @@
     return Number.isFinite(n) ? n : fallback;
   };
 
+  function ease(name, t) {
+    const x = Math.max(0, Math.min(1, t));
+    if (name === 'ease-in') return x * x;
+    if (name === 'ease-out') return 1 - (1 - x) * (1 - x);
+    if (name === 'ease-in-out') return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+    if (name === 'back-out') {
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+    }
+    if (name === 'bounce') {
+      const n1 = 7.5625;
+      const d1 = 2.75;
+      if (x < 1 / d1) return n1 * x * x;
+      if (x < 2 / d1) {
+        const y = x - 1.5 / d1;
+        return n1 * y * y + 0.75;
+      }
+      if (x < 2.5 / d1) {
+        const y = x - 2.25 / d1;
+        return n1 * y * y + 0.9375;
+      }
+      const y = x - 2.625 / d1;
+      return n1 * y * y + 0.984375;
+    }
+    return x;
+  }
+
+  function currentEasing() {
+    return (root.PROJECT_SETTINGS && root.PROJECT_SETTINGS.get().preview.easing) || 'linear';
+  }
+
   function durationOf(block) {
     if (!block) return 0;
     const d = block.data || {};
@@ -113,18 +145,20 @@
     ]);
     return preload.then(() => new Promise((resolve) => {
       const begun = performance.now();
+      const easing = currentEasing();
       const frame = async (now) => {
         if (!isCurrent()) return resolve();
-        const t = Math.max(0, Math.min(1, (now - begun) / duration));
+        const raw = Math.max(0, Math.min(1, (now - begun) / duration));
+        const t = ease(easing, raw);
         const state = interpolateState(start, end, block, t);
-        root.STAGE_ANIMATOR.current = { t, blockId: block.id, state };
+        root.STAGE_ANIMATOR.current = { t: raw, blockId: block.id, state };
         await root.STAGE_RENDERER.render(stage, stageLayers(scene, block, state));
-        if (t >= 1 || !isCurrent()) resolve();
+        if (raw >= 1 || !isCurrent()) resolve();
         else requestAnimationFrame(frame);
       };
       requestAnimationFrame(frame);
     }));
   }
 
-  root.STAGE_ANIMATOR = { play, durationOf, interpolateState };
+  root.STAGE_ANIMATOR = { play, durationOf, interpolateState, ease, currentEasing };
 })(window);

@@ -1443,13 +1443,14 @@ app.whenReady().then(async () => {
         click(item);
         await wait(300);
         const panel = document.querySelector('.project-settings');
-        const values = () => [...panel.querySelectorAll('input[data-setting]')].reduce((o, n) => (o[n.dataset.setting] = n.value, o), {});
+        const values = () => [...panel.querySelectorAll('input[data-setting],select[data-setting]')].reduce((o, n) => (o[n.dataset.setting] = n.value, o), {});
         const before = values();
-        const set = (key, value) => { const n = panel.querySelector('input[data-setting="' + key + '"]'); n.value = value; n.dispatchEvent(new Event('input', { bubbles: true })); };
+        const set = (key, value) => { const n = panel.querySelector('input[data-setting="' + key + '"],select[data-setting="' + key + '"]'); n.value = value; n.dispatchEvent(new Event('input', { bubbles: true })); n.dispatchEvent(new Event('change', { bubbles: true })); };
         set('stage.width', 1920); set('stage.height', 1080); set('stage.bottom', 10);
         set('stage.l', 480); set('stage.m', 960); set('stage.r', 1440);
         set('depth.sprite', 1200); set('depth.background', 1300); set('depth.cg', 1400);
         set('sprite.height', 80); set('sprite.maxWidth', 40);
+        set('preview.easing', 'back-out');
         const apply = [...panel.querySelectorAll('button')].find((n) => n.textContent.trim() === '应用');
         click(apply);
         await wait(500);
@@ -1631,6 +1632,12 @@ app.whenReady().then(async () => {
         }
         return {
           prev: prev ? { type: prev.block.type, x: prevState && prevState.sprites['3'] && prevState.sprites['3'].x } : null,
+          easings: window.STAGE_ANIMATOR ? {
+            linear: window.STAGE_ANIMATOR.ease('linear', 0.5),
+            easeIn: window.STAGE_ANIMATOR.ease('ease-in', 0.5),
+            easeOut: window.STAGE_ANIMATOR.ease('ease-out', 0.5),
+            backOut: window.STAGE_ANIMATOR.ease('back-out', 0.5),
+          } : null,
           mid: mid ? { t: mid.t, x: mid.state.sprites['3'] && mid.state.sprites['3'].x, camera: mid.state.camera } : null,
           end: end ? { t: end.t, x: end.state.sprites['3'] && end.state.sprites['3'].x, camera: end.state.camera } : null,
           v3d: v3dEnd,

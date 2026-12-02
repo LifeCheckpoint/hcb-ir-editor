@@ -28,7 +28,12 @@ const PROJECT_SETTINGS_DEFAULT = {
     pivotX: 0,
     pivotY: 0,
   },
+  preview: {
+    easing: 'linear',
+  },
 };
+
+const EASING_VALUES = ['linear', 'ease-in', 'ease-out', 'ease-in-out', 'back-out', 'bounce'];
 
 let projectSettingsState = normalizeProjectSettings(null);
 let projectSettingsModal = null;
@@ -50,6 +55,11 @@ function settingsNum(value, min, max, fallback) {
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
   return Math.round(Math.max(min, Math.min(max, n)) * 10) / 10;
+}
+
+function settingsEnum(value, allowed, fallback) {
+  const v = String(value || '');
+  return allowed.includes(v) ? v : fallback;
 }
 
 function normalizeProjectSettings(raw) {
@@ -100,6 +110,9 @@ function normalizeProjectSettings(raw) {
       anchorY: legacyPreview ? D.sprite.anchorY : settingsNum(spriteSrc.anchorY, 0, 100, D.sprite.anchorY),
       pivotX: legacyPreview ? D.sprite.pivotX : settingsNum(spriteSrc.pivotX, 0, 100, D.sprite.pivotX),
       pivotY: legacyPreview ? D.sprite.pivotY : settingsNum(spriteSrc.pivotY, 0, 100, D.sprite.pivotY),
+    },
+    preview: {
+      easing: settingsEnum(src.preview && src.preview.easing, EASING_VALUES, D.preview.easing),
     },
   };
 }
@@ -185,6 +198,22 @@ function openProjectSettingsDialog() {
     inputs[key] = input;
     return wrap;
   };
+  const selectField = (key, value, options) => {
+    const wrap = el('div', 'project-settings__control');
+    const select = el('select', 'control project-settings__input');
+    options.forEach(([val, label]) => {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = label;
+      select.appendChild(opt);
+    });
+    select.value = value;
+    select.dataset.setting = key;
+    select.addEventListener('change', clearSettingsError);
+    wrap.appendChild(select);
+    inputs[key] = select;
+    return wrap;
+  };
   const row = (label, controls) => {
     const line = el('div', 'project-settings__row');
     line.appendChild(el('span', 'project-settings__label', esc(label)));
@@ -248,6 +277,21 @@ function openProjectSettingsDialog() {
   pivotRow.appendChild(field('sprite.pivotY', settings.sprite.pivotY, { min: 0, max: 100, step: 0.1, unit: '%' }));
   spriteGroup.appendChild(row('图内锚点', pivotRow));
 
+  const previewGroup = group('预览');
+  previewGroup.appendChild(
+    row(
+      '缓动曲线',
+      selectField('preview.easing', settings.preview.easing, [
+        ['linear', '线性'],
+        ['ease-in', '缓入（加速）'],
+        ['ease-out', '缓出（减速）'],
+        ['ease-in-out', '缓入缓出'],
+        ['back-out', '回弹'],
+        ['bounce', '弹跳'],
+      ])
+    )
+  );
+
   const error = el('div', 'project-settings__error');
   error.hidden = true;
   body.appendChild(error);
@@ -306,6 +350,7 @@ function openProjectSettingsDialog() {
     inputs['sprite.anchorY'].value = settingsValue.sprite.anchorY;
     inputs['sprite.pivotX'].value = settingsValue.sprite.pivotX;
     inputs['sprite.pivotY'].value = settingsValue.sprite.pivotY;
+    inputs['preview.easing'].value = settingsValue.preview.easing;
   }
 
   function applySettings() {
@@ -327,6 +372,7 @@ function openProjectSettingsDialog() {
     const spriteAnchorY = readNumber('sprite.anchorY', '纵向锚点', 0, 100, false);
     const spritePivotX = readNumber('sprite.pivotX', '图内锚点 X', 0, 100, false);
     const spritePivotY = readNumber('sprite.pivotY', '图内锚点 Y', 0, 100, false);
+    const previewEasing = inputs['preview.easing'].value;
     if (
       bottom == null ||
       left == null ||
@@ -357,6 +403,7 @@ function openProjectSettingsDialog() {
         pivotX: spritePivotX,
         pivotY: spritePivotY,
       },
+      preview: { easing: previewEasing },
     });
     if (JSON.stringify(next) !== JSON.stringify(getProjectSettings())) setProjectSettings(next);
     closeProjectSettingsDialog();

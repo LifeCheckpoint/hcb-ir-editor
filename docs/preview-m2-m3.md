@@ -23,7 +23,21 @@
 不会从 1 补 1→2。代码在 `src/app/stage-animator.js` 和
 `src/app/preview.js` 的 `animated` 分支。
 
-## M2 已完成
+## M2 缓动设置
+
+`文件 → 项目设置… → 预览 → 缓动曲线` 可选：
+
+- 线性
+- 缓入（加速）
+- 缓出（减速）
+- 缓入缓出
+- 回弹
+- 弹跳
+
+设置保存在项目 `settings.preview.easing`；默认 `linear`。
+预览动画在 `src/app/stage-animator.js` 的 `ease()` 中应用。
+
+### M2 已完成
 
 - `bs_move`：位置/时长插值。
 - `v3d`：相机 x/y/z 插值。
@@ -32,7 +46,7 @@
 - `white` / `black`：400ms 颜色层淡入，结束后按 DSL 清空图像资源。
 - `shake`：短促位移。
 - `effect`：当前用白色 flash 近似，不做具体 effect 编号。
-- 缓动：线性；`Accelerate`/`Decelerate` 尚未接入。
+- 缓动：项目设置里的六种曲线。
 - 插值使用 `requestAnimationFrame`，不强制 RFVP 的 16ms tick。
 
 ## M3 已完成

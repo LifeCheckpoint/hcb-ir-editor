@@ -39,6 +39,10 @@ try {
   const end = out.lastIndexOf('}');
   const info = JSON.parse(out.slice(start, end + 1));
   check('prev is bs', info.prev && info.prev.type === 'bs', info);
+  check('linear easing', info.easings && Math.abs(info.easings.linear - 0.5) < 1e-6, info);
+  check('ease-in is quadratic', info.easings && Math.abs(info.easings.easeIn - 0.25) < 1e-6, info);
+  check('ease-out is complement', info.easings && Math.abs(info.easings.easeOut - 0.75) < 1e-6, info);
+  check('back-out overshoots', info.easings && info.easings.backOut > 1, info);
   check('bs_move interpolates', info.end && info.end.t > 0 && Number(info.end.x) > 0 && Number(info.end.x) < 120, info);
   check('v3d interpolates camera', info.v3d && info.v3d.t > 0 && info.v3d.camera.z > 0 && info.v3d.camera.z < 600, info);
   console.log('all M2 preview checks passed');
