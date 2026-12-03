@@ -138,11 +138,12 @@
       bg: null, cg: null, cgData: null, msg: 'normal', sprites: {}, spriteOrder: [], layerOrder: [],
       bgm: null, se: null, text: '', speaker: '', screen: null, screenAlpha: 1,
       camera: { x: 0, y: 0, z: 0 }, motion: { x: 0, y: 0, z: 0 }, shake: null,
-      snow: null, fog: false, effect: null,
+      snow: null, fog: false, effect: null, eyecatch: null,
     };
     let speakerRun = '';
     const run = (b) => {
       const d = b.data || {};
+      if (b.type !== 'eyecatch') st.eyecatch = null;
       if (b.type === 'bg') {
         st.bg = d.id;
         st.bgDiff = d.diff;
@@ -279,7 +280,10 @@
         st.layerOrder = [];
         st.snow = null;
         st.fog = false;
-      } else if (b.type === 'eyecatch' || b.type === 'movie') {
+      } else if (b.type === 'eyecatch') {
+        st.screen = null;
+        st.eyecatch = d.no == null || d.no === '' ? '1' : String(d.no);
+      } else if (b.type === 'movie') {
         st.screen = b.type;
       }
       if (b.type !== 'cha' && b.type !== 'dia') speakerRun = '';
@@ -389,6 +393,35 @@
     const bg = bgById(st.bg);
     const fill = bgTint(bg ? bg.name : '');
     const dark = fill === '#2C3E50';
+
+    if (st.eyecatch) {
+      const ec = window.WIRING && window.WIRING.eyecatchEntries
+        ? window.WIRING.eyecatchEntries(st.eyecatch)
+        : null;
+      const layers = [];
+      if (ec && ec.bg) layers.push({ kind: 'eyecatch-bg', order: 0, entry: ec.bg });
+      if (ec && ec.title) layers.push({ kind: 'eyecatch-title', order: 1, entry: ec.title });
+      if (!layers.length) layers.push({ kind: 'eyecatch-missing', order: 0, no: st.eyecatch });
+      return {
+        width: SW,
+        height: SH,
+        fill: '#f7f6f3',
+        dark: false,
+        bgEntry: null,
+        bgRequested: false,
+        cgRequested: false,
+        layers,
+        screen: '',
+        screenAlpha: 1,
+        motion: st.motion || { x: 0, y: 0, z: 0 },
+        shake: st.shake || null,
+        snow: null,
+        fog: false,
+        effect: st.effect || null,
+        effectFlash: 0,
+        message: { mode: st.msg, speaker: '', text: '', boxVisible: false, textVisible: false },
+      };
+    }
     const cam = st.camera || { x: 0, y: 0, z: 0 };
     const clampZ = (value, fallback) => {
       if (value === '' || value == null) return fallback;

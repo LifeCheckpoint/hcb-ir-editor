@@ -217,6 +217,27 @@
     ctx.restore();
   }
 
+  function drawEyecatchBg(ctx, image) {
+    const w = modelWidth(ctx);
+    const h = modelHeight(ctx);
+    const iw = image.naturalWidth || image.width;
+    const ih = image.naturalHeight || image.height;
+    const scale = Math.max(w / iw, h / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    ctx.drawImage(image, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  }
+
+  function drawEyecatchTitle(ctx, image) {
+    const w = modelWidth(ctx);
+    const h = modelHeight(ctx);
+    const iw = image.naturalWidth || image.width;
+    const ih = image.naturalHeight || image.height;
+    const tw = w * 0.32;
+    const th = tw * (ih / iw);
+    ctx.drawImage(image, w * 0.54, h * 0.52, tw, th);
+  }
+
   function modelWidth(ctx) {
     return ctx.canvas.width;
   }
@@ -293,7 +314,8 @@
 
   async function prepare(model) {
     for (const layer of model.layers) {
-      if (layer.kind === 'bg' || layer.kind === 'bg-blur' || layer.kind === 'cg') await entryImage(layer.entry, model.width);
+      if (layer.kind === 'bg' || layer.kind === 'bg-blur' || layer.kind === 'cg' ||
+          layer.kind === 'eyecatch-bg' || layer.kind === 'eyecatch-title') await entryImage(layer.entry, model.width);
       else if (layer.kind === 'sprite') await spriteImage(layer);
     }
   }
@@ -326,7 +348,16 @@
     if (model.bgRequested) placeholder(ctx, 0, 0, w, h, '背景缺失');
 
     for (const layer of model.layers) {
-      if (layer.kind === 'bg') {
+      if (layer.kind === 'eyecatch-bg') {
+        const image = await entryImage(layer.entry, w);
+        if (image) drawEyecatchBg(ctx, image);
+        else placeholder(ctx, 0, 0, w, h, '过场图缺失');
+      } else if (layer.kind === 'eyecatch-title') {
+        const image = await entryImage(layer.entry, w);
+        if (image) drawEyecatchTitle(ctx, image);
+      } else if (layer.kind === 'eyecatch-missing') {
+        placeholder(ctx, 0, 0, w, h, '过场图缺失');
+      } else if (layer.kind === 'bg') {
         const bg = await entryImage(layer.entry, w);
         if (bg) {
           const ghosts = motionGhosts(layer, previousLayer(prevFrame, layer), blurStrength);

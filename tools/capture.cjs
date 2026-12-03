@@ -1631,8 +1631,9 @@ app.whenReady().then(async () => {
         window.MAPPING.load(mapRes);
         window.PROJECT.mappingChanged();
         await wait(900);
-        const target = [...document.querySelectorAll('.block[data-type="dia"]')].pop();
-        if (!target) return { error: 'no dia block' };
+        const targetType = ${JSON.stringify(m1Case === 'eyecatch' ? 'eyecatch' : m1Case === 'aftereyecatch' ? 'bg' : 'dia')};
+        const target = [...document.querySelectorAll('.block[data-type="' + targetType + '"]')].pop();
+        if (!target) return { error: 'no ' + targetType + ' block' };
         target.click();
         await wait(1400);
         const stage = document.querySelector('#preview .stage');
@@ -1669,6 +1670,7 @@ app.whenReady().then(async () => {
             strokeColor: getComputedStyle(ruby).webkitTextStrokeColor,
             size: getComputedStyle(ruby).fontSize,
           } : null,
+          bgm: window.PREVIEW_AUDIO && window.PREVIEW_AUDIO.bgm ? window.PREVIEW_AUDIO.bgm() : null,
           snow: layers ? window.stageLayers(window.currentBlock().scene, window.currentBlock().block).snow : null,
           fog: layers ? window.stageLayers(window.currentBlock().scene, window.currentBlock().block).fog : null,
           layers,

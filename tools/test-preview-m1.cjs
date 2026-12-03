@@ -122,6 +122,18 @@ try {
     check('ruby has stroke', info.ruby && parseFloat(info.ruby.stroke) > 0, info);
   });
 
+  runCase('eyecatch', '[bgm,1]\n[bg,500]\n[eyecatch,1]', (info) => {
+    const kinds = (info.layers || []).map((x) => x.kind);
+    check('eyecatch bg layer', kinds.includes('eyecatch-bg'), info);
+    check('eyecatch title layer', kinds.includes('eyecatch-title'), info);
+    check('eyecatch hides dialog', !info.box && !info.text, info);
+    check('eyecatch ducks bgm', info.bgm && info.bgm.ducked === true, info);
+  });
+
+  runCase('aftereyecatch', '[bgm,1]\n[eyecatch,1]\n[bg,500]', (info) => {
+    check('bgm restores after eyecatch', info.bgm && info.bgm.ducked === false, info);
+  });
+
   console.log('all M1 preview checks passed');
 } catch (err) {
   console.error('M1 preview check failed:', String(err && err.message || err));

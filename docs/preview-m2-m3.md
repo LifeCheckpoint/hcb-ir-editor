@@ -52,6 +52,7 @@
 ## M3 已完成
 
 - `bs_color`：Canvas tint。
+- `eyecatch`：从 `graph.bin` 读取 `eyecatch_BG_1..5` 和 `eyecatch_title_A/B`，全屏绘制背景并叠加标题；过场期间 BGM 音量降到约 18%，离开后恢复。
 - 立绘 `alpha` 字段进入层模型；`bs_fade` 会使用。
 - `snow`：Canvas 静态粒子；`fog` 用低透明度粒子近似。
 - SE / 语音：选中 `se` 或 `cha` 时通过 WebAudio 播放；BGM 仍是单槽。

@@ -87,6 +87,7 @@ let bgmToken = 0;
 let bgmPlays = 0;
 let bgmCreates = 0;
 let bgmPath = '';
+let bgmDuck = false;
 const bgmUrls = new Map();
 const sfxUrls = new Map();
 const sfxAudios = [];
@@ -502,6 +503,11 @@ function stopBgm() {
   bgmPath = '';
 }
 
+function setBgmDuck(on) {
+  bgmDuck = !!on;
+  if (bgmAudio) bgmAudio.volume = bgmDuck ? 0.18 : 0.55;
+}
+
 function bgmEntry(no) {
   if (no == null || no === '') return null;
   if (!window.MAPPING || !window.MAPPING.has() || !window.RES || window.RES.mode() !== 'scan') return null;
@@ -559,7 +565,7 @@ function syncBgm(no) {
     const audio = new Audio(url);
     bgmCreates += 1;
     audio.loop = true;
-    audio.volume = 0.55;
+    audio.volume = bgmDuck ? 0.18 : 0.55;
     bgmAudio = audio;
     if (!bgmPaused) {
       bgmPlays += 1;
@@ -581,6 +587,8 @@ window.PREVIEW_AUDIO = {
       path: bgmPath,
       hasAudio: !!bgmAudio,
       paused: bgmPaused,
+      volume: bgmAudio ? bgmAudio.volume : null,
+      ducked: bgmDuck,
       plays: bgmPlays,
       creates: bgmCreates,
     };
@@ -605,6 +613,7 @@ function renderPreview(opts) {
     previewEmpty.hidden = false;
     stopVoice();
     lastSfxBlock = '';
+    setBgmDuck(false);
     updateAudioButton(!!bgmAudio);
     return;
   }
@@ -629,6 +638,7 @@ function renderPreview(opts) {
     if (body) body.style.aspectRatio = startModel.width + ' / ' + startModel.height;
     card = window.STAGE_RENDERER.create(startModel);
     previewStage.replaceChildren(card);
+    setBgmDuck(!!st.eyecatch);
     syncBgm(st.bgm);
     ready = window.STAGE_RENDERER.render(card, startModel)
       .then(() => {
@@ -650,6 +660,7 @@ function renderPreview(opts) {
     .then(() => {
       if (token !== previewRenderToken) return;
       previewStage.replaceChildren(card);
+      setBgmDuck(!!st.eyecatch);
       syncBgm(st.bgm);
     })
     .catch(() => {});

@@ -36,7 +36,7 @@ const raw = fs.readFileSync(path.join(root, 'mappings', 'sample.toml'), 'utf8');
 const data = toml.parse(raw);
 M.load({ name: 'sample.toml', raw, data });
 
-check('stats', M.stats(), { characters: 2, sprites: 1, bg: 2, cg: 1, bgm: 1, se: 1, voice: 0, total: 8 });
+check('stats', M.stats(), { characters: 2, sprites: 1, bg: 2, cg: 1, bgm: 1, se: 1, voice: 0, eyecatch: 0, total: 8 });
 check('character 3', M.character(3).name, '千和');
 check('alias', M.characterByName('ちわ').no, 3);
 check('sprite body', M.sprite(3, 1, 0).body, 'CHR_千和_基_制服');
@@ -84,7 +84,7 @@ const sakuraPath = path.join(root, 'mappings', 'sakura.toml');
 if (fs.existsSync(sakuraPath)) {
   const sakuraRaw = fs.readFileSync(sakuraPath, 'utf8');
   M.load({ name: 'sakura.toml', raw: sakuraRaw, data: toml.parse(sakuraRaw) });
-  check('sakura stats', M.stats(), { characters: 24, sprites: 99, bg: 62, cg: 238, bgm: 70, se: 304, voice: 0, total: 797 });
+  check('sakura stats', M.stats(), { characters: 24, sprites: 99, bg: 62, cg: 238, bgm: 70, se: 304, voice: 0, eyecatch: 0, total: 797 });
   check('sakura 14', M.sprite(14, 1, 0).body, 'CHR_ハル２_基_制服');
   check('sakura 3 cloth 0', M.sprite(3, 1, 0).body, 'CHR_千和_基_制服');
   check('sakura bg 67', M.bgFile(67), 'BG067_000');

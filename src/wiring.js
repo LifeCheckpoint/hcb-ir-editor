@@ -21,6 +21,49 @@
 
   const map = () => root.MAPPING || null;
   const mapOn = () => !!(root.MAPPING && root.MAPPING.has());
+  const str = (v) => (v == null ? '' : String(v).trim());
+
+  /* eyecatch 资源在 graph.bin；1..5 的 BG/title 由 base 的 eyecatch 函数决定。 */
+  const EYECATCH_DEFAULT = {
+    1: { bg: 'eyecatch_BG_1', title: 'eyecatch_title_A' },
+    2: { bg: 'eyecatch_BG_2', title: 'eyecatch_title_A' },
+    3: { bg: 'eyecatch_BG_3', title: 'eyecatch_title_B' },
+    4: { bg: 'eyecatch_BG_4', title: 'eyecatch_title_B' },
+    5: { bg: 'eyecatch_BG_5', title: 'eyecatch_title_A' },
+  };
+
+  function eyecatchInfo(no) {
+    if (no == null || no === '') return null;
+    const m = map();
+    const row = m && typeof m.eyecatch === 'function' ? m.eyecatch(no) : null;
+    const fallback = EYECATCH_DEFAULT[String(Number(no))] || null;
+    const hit = row || fallback;
+    if (!hit) return null;
+    const bg = str(hit.bg || hit.background);
+    const title = str(hit.title);
+    if (!bg) return null;
+    return { no: Number(no), bg, title, source: row ? 'mapping' : 'base' };
+  }
+
+  function eyecatchEntries(no) {
+    if (!root.RES || root.RES.mode() !== 'scan') return null;
+    const info = eyecatchInfo(no);
+    if (!info) return null;
+    const list = root.RES.entries('graph.bin');
+    const bg = list.find((e) => e.name === info.bg) || null;
+    const title = info.title ? list.find((e) => e.name === info.title) || null : null;
+    if (!bg && !title) return null;
+    return { info, bg, title };
+  }
+
+  function eyecatchRef(no) {
+    const info = eyecatchInfo(no);
+    if (!info) return { ok: false, text: '映射表没有 eyecatch ' + no };
+    return {
+      ok: true,
+      text: 'eyecatch ' + no + ' → ' + info.bg + (info.title ? ' + ' + info.title : '') + ' → graph.bin',
+    };
+  }
 
   function bgDecl(id) {
     // 与写作区 declarations() 一致：同一编号多次声明时，后面的覆盖前面的
@@ -250,5 +293,8 @@
     voiceFile,
     voiceEntry,
     voiceRef,
+    eyecatchInfo,
+    eyecatchEntries,
+    eyecatchRef,
   };
 })(window);

@@ -22,6 +22,7 @@
     bgm: new Map(),
     se: new Map(),
     voice: new Map(),
+    eyecatch: new Map(),
   };
 
   const asList = (v) => (Array.isArray(v) ? v : v == null ? [] : [v]);
@@ -45,6 +46,7 @@
       bgm: new Map(),
       se: new Map(),
       voice: new Map(),
+      eyecatch: new Map(),
     };
 
     asList(data.character).forEach((row, i) => {
@@ -131,6 +133,17 @@
       });
     });
 
+    asList(data.eyecatch).forEach((row, i) => {
+      const where = 'eyecatch[' + (i + 1) + ']';
+      const no = num(row.no, where + '.no');
+      if (out.eyecatch.has(no)) throw new Error('eyecatch ' + no + ' 重复');
+      out.eyecatch.set(no, {
+        no,
+        bg: str(row.bg || row.background),
+        title: str(row.title),
+      });
+    });
+
     return out;
   }
 
@@ -155,6 +168,7 @@
     state.bgm = next.bgm;
     state.se = next.se;
     state.voice = next.voice;
+    state.eyecatch = next.eyecatch;
   }
 
   function clear() {
@@ -172,6 +186,7 @@
     state.bgm = new Map();
     state.se = new Map();
     state.voice = new Map();
+    state.eyecatch = new Map();
   }
 
   function stats() {
@@ -183,8 +198,9 @@
       bgm: state.bgm.size,
       se: state.se.size,
       voice: state.voice.size,
+      eyecatch: state.eyecatch.size,
     };
-    s.total = s.characters + s.sprites + s.bg + s.cg + s.bgm + s.se + s.voice;
+    s.total = s.characters + s.sprites + s.bg + s.cg + s.bgm + s.se + s.voice + s.eyecatch;
     return s;
   }
 
@@ -200,6 +216,8 @@
   const audios = (kind) => [...(kind === 'bgm' ? state.bgm : state.se).values()];
   const voices = () => [...state.voice.values()];
   const cgs = () => [...state.cg.values()];
+  const eyecatches = () => [...state.eyecatch.values()];
+  const eyecatch = (no) => state.eyecatch.get(Number(no)) || null;
 
   function bg(no, diff) {
     const row = state.bg.get(Number(no));
@@ -249,6 +267,8 @@
     sprites,
     bgs,
     cgs,
+    eyecatches,
+    eyecatch,
     audios,
     voices,
     voice,

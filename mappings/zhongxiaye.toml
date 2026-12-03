@@ -116,6 +116,14 @@ se = [
   { no = 907, name = "SE 907", file = "907" },
 ]
 
+eyecatch = [
+  { no = 1, bg = "eyecatch_BG_1", title = "eyecatch_title_A" },
+  { no = 2, bg = "eyecatch_BG_2", title = "eyecatch_title_A" },
+  { no = 3, bg = "eyecatch_BG_3", title = "eyecatch_title_B" },
+  { no = 4, bg = "eyecatch_BG_4", title = "eyecatch_title_B" },
+  { no = 5, bg = "eyecatch_BG_5", title = "eyecatch_title_A" },
+]
+
 voice = [
   { no = 0, name = "", file = "00000000" },
   { no = 1, name = "", file = "00000001" },
