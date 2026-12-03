@@ -55,6 +55,7 @@
 - 立绘 `alpha` 字段进入层模型；`bs_fade` 会使用。
 - `snow`：Canvas 静态粒子；`fog` 用低透明度粒子近似。
 - SE / 语音：选中 `se` 或 `cha` 时通过 WebAudio 播放；BGM 仍是单槽。
+- BGM 用编号做逻辑键，同一首 BGM 重复 render / 选中同一块不会重新 `new Audio`；只有切换到不同 BGM 或显式停止才换音频。
 - 语音只保留一个播放槽：切到新的语音块时停止上一句语音，再播放新语音；普通对话块和 SE 块不打断当前语音，SE 允许短暂重叠。
 - 颜色层和 effect flash 在文字层下方。
 - `movie` / `eyecatch` 仍是占位，不是真实视频。

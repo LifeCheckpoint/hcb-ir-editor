@@ -1648,6 +1648,31 @@ app.whenReady().then(async () => {
     })()`);
     console.log(JSON.stringify(info, null, 2));
     console.log('console errors:', errors.length ? errors : 'none');
+  } else if (mode === 'bgmdebug') {
+    const script = '[bgm,1]\n[se,1]\n[se,1]\n[dia,bgm-test]';
+    const info = await run(`(async () => {
+      try {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        window.DSL.importText(${JSON.stringify(script)}, { target: 'new', name: 'bgmdebug' });
+        const scan = await window.shell.scanResources(${JSON.stringify(GAME_DIR)});
+        window.RES.setScan(scan);
+        const mapRes = await window.shell.readMapping(${JSON.stringify(MAP_FILE)});
+        window.MAPPING.load(mapRes);
+        window.PROJECT.mappingChanged();
+        await wait(900);
+        const se = [...document.querySelectorAll('.block[data-type="se"]')];
+        if (!se.length) return { error: 'no se block' };
+        se[0].click();
+        await wait(700);
+        const first = window.PREVIEW_AUDIO.bgm();
+        se[0].click();
+        await wait(700);
+        const second = window.PREVIEW_AUDIO.bgm();
+        return { first, second };
+      } catch (err) { return { error: String(err && err.message || err), stack: err && err.stack }; }
+    })()`);
+    console.log(JSON.stringify(info, null, 2));
+    console.log('console errors:', errors.length ? errors : 'none');
   } else if (mode === 'm3') {
     const script = '[bg,500]\n[bs,3,1,0,12,1,m,1600,0,0,1]\n[bs_color,3,255,80,40]\n[snow,1]\n[dia,m3]';
     const info = await run(`(async () => {

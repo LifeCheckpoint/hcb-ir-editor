@@ -84,6 +84,8 @@ let bgmAudio = null;
 let bgmKey = '';
 let bgmPaused = false;
 let bgmToken = 0;
+let bgmPlays = 0;
+let bgmCreates = 0;
 const bgmUrls = new Map();
 const sfxUrls = new Map();
 const sfxAudios = [];
@@ -515,7 +517,9 @@ function syncBgm(no) {
     return;
   }
   const entry = hit.entry;
-  const key = (entry.path || '') + ':' + entry.offset + ':' + entry.size;
+  // 用 BGM 编号做逻辑键：同一首 BGM 即使重新解析出同一个文件，
+  // 也不能因为多次 render 重新 new Audio 叠一层。
+  const key = 'bgm:' + String(no);
   if (key === bgmKey) {
     updateAudioButton(true);
     return;
@@ -532,10 +536,12 @@ function syncBgm(no) {
       return;
     }
     const audio = new Audio(url);
+    bgmCreates += 1;
     audio.loop = true;
     audio.volume = 0.55;
     bgmAudio = audio;
     if (!bgmPaused) {
+      bgmPlays += 1;
       audio.play().catch(() => {
         if (audio === bgmAudio) {
           bgmPaused = true;
@@ -546,6 +552,21 @@ function syncBgm(no) {
     updateAudioButton(true);
   });
 }
+
+window.PREVIEW_AUDIO = {
+  bgm() {
+    return {
+      key: bgmKey,
+      hasAudio: !!bgmAudio,
+      paused: bgmPaused,
+      plays: bgmPlays,
+      creates: bgmCreates,
+    };
+  },
+  voice() {
+    return { active: !!voiceAudio, token: voiceToken };
+  },
+};
 
 function renderPreview(opts) {
   if (!previewEl) initPreview();
@@ -559,8 +580,7 @@ function renderPreview(opts) {
     previewEmpty.hidden = false;
     stopVoice();
     lastSfxBlock = '';
-    stopBgm();
-    updateAudioButton(false);
+    updateAudioButton(!!bgmAudio);
     return;
   }
   previewBlockId = hit.block.id;
