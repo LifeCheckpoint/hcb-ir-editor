@@ -9,6 +9,14 @@
    * 图标
    * ------------------------------------------------------------------ */
 
+  /* Face index is 0-based in the script DSL and sprite sheets. */
+  function faceIndex(value, cells) {
+    const count = Math.max(1, Number(cells) || 1);
+    const n = Number(value);
+    const v = Number.isFinite(n) ? Math.trunc(n) : 0;
+    return Math.max(0, Math.min(count - 1, v));
+  }
+
   function icon(name, cls) {
     const body = (window.LUCIDE && window.LUCIDE[name]) || '';
     return (

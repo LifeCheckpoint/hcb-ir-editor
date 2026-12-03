@@ -69,7 +69,7 @@
     ctx.drawImage(body, 0, 0, w, h);
     const cols = sprite.sheet.cols || 6;
     const cells = sprite.sheet.cells || 1;
-    const idx = Math.max(0, Math.min(cells - 1, (Number(sprite.face) || 1) - 1));
+    const idx = faceIndex(sprite.face, cells);
     const srcCellW = sprite.sheet.drawCellW || sprite.sheet.cellW;
     const srcCellH = sprite.sheet.drawCellH || sprite.sheet.cellH;
     const dstCellW = sprite.sheet.cellW || srcCellW;

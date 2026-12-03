@@ -559,7 +559,7 @@
       body.name,
       spec.w,
       spec.h,
-      Number(spec.face) || 1,
+      Number(spec.face) || 0,
       entry.path,
       entry.offset,
       entry.size,
@@ -585,7 +585,7 @@
     if (sheetImg && spec.sheet) {
       const cols = spec.sheet.cols || 6;
       const cells = spec.sheet.cells || 1;
-      const idx = Math.max(0, Math.min(cells - 1, (Number(spec.face) || 1) - 1));
+      const idx = faceIndex(spec.face, cells);
       const sx = (idx % cols) * spec.sheet.cellW;
       const sy = Math.floor(idx / cols) * spec.sheet.cellH;
       cctx.drawImage(
@@ -710,7 +710,8 @@
     if (pi < 0) pi = 0;
     let ci = ch.clothNos.indexOf(Number(block.data.cloth));
     if (ci < 0) ci = 0;
-    let face = Math.max(1, Number(block.data.face) || 1);
+    let rawFace = Number(block.data.face);
+    let face = Number.isFinite(rawFace) ? Math.max(0, Math.trunc(rawFace)) : 0;
     let faceTouched = false;
     let sideSeq = 0;
 
@@ -793,7 +794,7 @@
       for (let i = 0; i < s.cols * s.rows; i++) {
         const col = i % s.cols;
         const row = Math.floor(i / s.cols);
-        const on = i + 1 === face;
+        const on = i === face;
         const empty = i >= s.cells;
         const bgStyle = s.file
           ? 'background-image:url(' + s.file + ');background-size:' +
@@ -801,12 +802,12 @@
             col * DW + 'px -' + (row * dh).toFixed(1) + 'px'
           : '';
         cells.push(
-          '<button class="spk-face' + (on ? ' is-on' : '') + (empty ? ' is-empty' : '') + '" type="button" data-face="' + (i + 1) + '"' +
+          '<button class="spk-face' + (on ? ' is-on' : '') + (empty ? ' is-empty' : '') + '" type="button" data-face="' + i + '"' +
             (empty ? ' disabled' : '') +
             ' style="width:' + DW + 'px;height:' + dh.toFixed(1) + 'px;' + bgStyle + '"></button>'
         );
       }
-      const note = face > s.cells ? '<span class="spk__hint">原值 ' + face + ' 未映射</span>' : '';
+      const note = face >= s.cells ? '<span class="spk__hint">原值 ' + face + ' 未映射</span>' : '';
       facesEl.innerHTML = '<div class="spk__label">表情表 <em>' + s.cells + ' 格</em>' + note + '</div>' + '<div class="spk__faces">' + cells.join('') + '</div>';
     };
 
@@ -864,7 +865,7 @@
         ch = chars[Number(cb.dataset.char)];
         pi = 0;
         ci = 0;
-        face = 1;
+        face = 0;
         faceTouched = true;
         paintAll();
         return;

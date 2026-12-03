@@ -161,7 +161,7 @@
     eyecatch: { no: '' },
     movie: {},
     effect: { no: 0, time: 1000 },
-    bs: { cha: 1, pose: 1, cloth: 1, face: 1, l: -1, pos: 'm', z: 1000, x: 0, y: 0, lyr: 1 },
+    bs: { cha: 1, pose: 1, cloth: 1, face: 0, l: -1, pos: 'm', z: 1000, x: 0, y: 0, lyr: 1 },
     bsfade: {},
     bs_fade: { cha: 1, mode: 1 },
     bs_move: { cha: 1, dx: 0, dy: 0, z: '', time: 1000 },
