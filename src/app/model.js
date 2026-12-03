@@ -411,8 +411,10 @@
     const camDepth = Math.max(1, bgFactor - (Number(cam.z) || 0));
     const imageZoom = (Number(conf.image && conf.image.zoom) || 100) / 100;
     const bgScale = imageZoom * bgFactor / camDepth;
-    const bgTx = -(1000 * (Number(cam.x) || 0) / camDepth) * imageZoom;
-    const bgTy = -(1000 * (Number(cam.y) || 0) / camDepth) * imageZoom;
+    /* V3D camera shift divides by the prim's factor (bgFactor), while the
+       scale divides by depth; using camDepth here over-shifts the BG. */
+    const bgTx = -(1000 * (Number(cam.x) || 0) / bgFactor) * imageZoom;
+    const bgTy = -(1000 * (Number(cam.y) || 0) / bgFactor) * imageZoom;
     /* The original game fades a pre-blurred BGxxxb prim over the sharp BG:
        alpha = clamp(z - 250, 0, 255), but zero until the difference reaches 150
        (z=400), matching the HCB wrapper's threshold. */
