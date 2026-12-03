@@ -87,6 +87,9 @@ let bgmToken = 0;
 const bgmUrls = new Map();
 const sfxUrls = new Map();
 const sfxAudios = [];
+let voiceAudio = null;
+let voiceToken = 0;
+let voiceKey = '';
 let lastSfxBlock = '';
 
 function audioEntry(kind, no) {
@@ -131,12 +134,54 @@ function playSfx(kind, no) {
   });
 }
 
+function stopVoice() {
+  voiceToken += 1;
+  voiceKey = '';
+  if (voiceAudio) {
+    try {
+      voiceAudio.pause();
+      voiceAudio.src = '';
+    } catch (_) {}
+    voiceAudio = null;
+  }
+}
+
+function playVoice(no) {
+  // 任何时候只保留一句语音：切到新块先停旧语音，再异步加载新语音。
+  stopVoice();
+  const hit = audioEntry('voice', no);
+  if (!hit) return;
+  const key = (hit.entry.path || '') + ':' + hit.entry.offset + ':' + hit.entry.size;
+  const token = voiceToken;
+  voiceKey = key;
+  audioUrl(hit.entry).then((url) => {
+    if (token !== voiceToken || !url) return;
+    const audio = new Audio(url);
+    audio.volume = 0.9;
+    voiceAudio = audio;
+    audio.addEventListener('ended', () => {
+      if (voiceAudio === audio) {
+        voiceAudio = null;
+        voiceKey = '';
+      }
+    }, { once: true });
+    audio.play().catch(() => {
+      if (voiceAudio === audio) {
+        voiceAudio = null;
+        voiceKey = '';
+      }
+    });
+  });
+}
+
 function playBlockAudio(block) {
+  // 切换块时先停掉上一句语音；SE 仍可短暂重叠。
+  stopVoice();
   if (!block) return;
   if (block.type === 'se' && block.data && block.data.no !== '' && block.data.no != null && block.data.mode !== 'end') {
     playSfx('se', block.data.no);
   } else if (block.type === 'cha' && block.data && block.data.voice !== '' && block.data.voice != null) {
-    playSfx('voice', block.data.voice);
+    playVoice(block.data.voice);
   }
 }
 
@@ -523,6 +568,8 @@ function renderPreview(opts) {
     previewStage.innerHTML = '';
     previewPending.innerHTML = '';
     previewEmpty.hidden = false;
+    stopVoice();
+    lastSfxBlock = '';
     stopBgm();
     updateAudioButton(false);
     return;
