@@ -188,6 +188,14 @@ function previewClamp(n, min, max) {
   return Math.max(min, Math.min(max, n));
 }
 
+/* Keep the floating preview below the main titlebar so its drag region
+   cannot overlap the app's -webkit-app-region: drag strip. */
+function previewTopMin() {
+  const bar = document.querySelector('.titlebar');
+  const bottom = bar ? Math.ceil(bar.getBoundingClientRect().bottom) : 0;
+  return Math.min(Math.max(8, bottom + 4), Math.max(8, window.innerHeight - 56));
+}
+
 function previewMaxWidth() {
   return Math.max(320, Math.min(920, Math.floor((window.innerHeight - 110) * (16 / 9)), window.innerWidth - 24));
 }
@@ -217,7 +225,7 @@ function setPreviewMinimized(min) {
     animatePreviewLayout();
     const right = previewClamp(previewRestore.right, 56, Math.max(56, window.innerWidth - 8));
     previewLeft = previewClamp(right - 48, 8, Math.max(8, window.innerWidth - 56));
-    previewTop = previewClamp(previewRestore.top, 8, Math.max(8, window.innerHeight - 56));
+    previewTop = previewClamp(previewRestore.top, previewTopMin(), Math.max(8, window.innerHeight - 56));
     previewEl.style.left = previewLeft + 'px';
     previewEl.style.top = previewTop + 'px';
     previewEl.style.width = '48px';
@@ -230,7 +238,7 @@ function setPreviewMinimized(min) {
       previewWidth = previewClamp(previewRestore.width, 320, previewMaxWidth());
       const right = previewClamp(previewRestore.right, previewWidth + 8, Math.max(previewWidth + 8, window.innerWidth - 8));
       previewLeft = previewClamp(right - previewWidth, 8, Math.max(8, window.innerWidth - previewWidth - 8));
-      previewTop = previewClamp(previewRestore.top, 8, Math.max(8, window.innerHeight - 60));
+      previewTop = previewClamp(previewRestore.top, previewTopMin(), Math.max(8, window.innerHeight - 60));
     }
     applyPreviewGeometry();
   }
@@ -323,7 +331,7 @@ function initPreview() {
     8,
     Math.max(8, window.innerWidth - previewWidth - 8)
   );
-  previewTop = previewClamp(savedUi ? savedUi.top : 64, 8, Math.max(8, window.innerHeight - 60));
+  previewTop = previewClamp(savedUi ? savedUi.top : 64, previewTopMin(), Math.max(8, window.innerHeight - 60));
   if (savedUi && savedUi.min) {
     previewRestore =
       savedUi.restore && savedUi.restore.width > 0 && savedUi.restore.right > 0
@@ -332,7 +340,7 @@ function initPreview() {
     previewMin = true;
     previewEl.classList.add('is-min');
     previewLeft = previewClamp(previewLeft, 8, Math.max(8, window.innerWidth - 56));
-    previewTop = previewClamp(previewTop, 8, Math.max(8, window.innerHeight - 56));
+    previewTop = previewClamp(previewTop, previewTopMin(), Math.max(8, window.innerHeight - 56));
     previewEl.style.left = previewLeft + 'px';
     previewEl.style.top = previewTop + 'px';
     previewEl.style.width = '48px';
@@ -365,7 +373,7 @@ function initPreview() {
     if (!previewBubbleDrag.moved && Math.abs(dx) + Math.abs(dy) < 3) return;
     previewBubbleDrag.moved = true;
     previewLeft = previewClamp(previewBubbleDrag.left + dx, 8, Math.max(8, window.innerWidth - 56));
-    previewTop = previewClamp(previewBubbleDrag.top + dy, 8, Math.max(8, window.innerHeight - 56));
+    previewTop = previewClamp(previewBubbleDrag.top + dy, previewTopMin(), Math.max(8, window.innerHeight - 56));
     previewEl.style.left = previewLeft + 'px';
     previewEl.style.top = previewTop + 'px';
     if (previewRestore) {
@@ -419,7 +427,7 @@ function initPreview() {
   bar.addEventListener('pointermove', (e) => {
     if (!previewDrag) return;
     previewLeft = previewClamp(previewDrag.left + e.clientX - previewDrag.x, 8, Math.max(8, window.innerWidth - previewWidth - 8));
-    previewTop = previewClamp(previewDrag.top + e.clientY - previewDrag.y, 8, Math.max(8, window.innerHeight - 48));
+    previewTop = previewClamp(previewDrag.top + e.clientY - previewDrag.y, previewTopMin(), Math.max(8, window.innerHeight - 48));
     previewEl.style.left = previewLeft + 'px';
     previewEl.style.top = previewTop + 'px';
   });
@@ -462,7 +470,7 @@ function initPreview() {
     if (!previewEl || previewMin) return;
     previewWidth = previewClamp(previewWidth, 320, previewMaxWidth());
     previewLeft = previewClamp(previewLeft, 8, Math.max(8, window.innerWidth - previewWidth - 8));
-    previewTop = previewClamp(previewTop, 8, Math.max(8, window.innerHeight - 60));
+    previewTop = previewClamp(previewTop, previewTopMin(), Math.max(8, window.innerHeight - 60));
     applyPreviewGeometry();
     savePreviewUi();
   });
