@@ -1648,6 +1648,42 @@ app.whenReady().then(async () => {
     })()`);
     console.log(JSON.stringify(info, null, 2));
     console.log('console errors:', errors.length ? errors : 'none');
+  } else if (mode === 'actualbgm') {
+    const info = await run(`(async () => {
+      try {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const res = await window.shell.readProject('D:/Users/Downloads/Script (3).hcbproj');
+        if (res.error) return { error: res.error };
+        const project = JSON.parse(res.text);
+        window.PROJECT.apply(project);
+        const scan = await window.shell.scanResources(project.game.root);
+        window.RES.setScan(scan);
+        window.PROJECT.mappingChanged();
+        await wait(900);
+        const scene = window.PROJECT.chapters().flatMap((c) => c.scenes).find((s) => s.no === 'S04');
+        if (!scene) return { error: 'no S04' };
+        const item = document.querySelector('.scene-item[data-scene-id="' + scene.id + '"]');
+        if (!item) return { error: 'no scene item' };
+        item.click();
+        await wait(600);
+        const blocks = window.flatten(scene.blocks);
+        const se = blocks.find((b) => b.type === 'se' && b.data && b.data.no === '1');
+        const dia = blocks.find((b) => b.type === 'dia');
+        if (!se) return { error: 'no se' };
+        window.selectBlock(se.id);
+        await wait(900);
+        const first = window.PREVIEW_AUDIO.bgm();
+        window.selectBlock(dia.id);
+        await wait(600);
+        const middle = window.PREVIEW_AUDIO.bgm();
+        window.selectBlock(se.id);
+        await wait(900);
+        const second = window.PREVIEW_AUDIO.bgm();
+        return { first, middle, second, sfx: window.PREVIEW_AUDIO.sfx(), seId: se.id };
+      } catch (err) { return { error: String(err && err.message || err), stack: err && err.stack }; }
+    })()`);
+    console.log(JSON.stringify(info, null, 2));
+    console.log('console errors:', errors.length ? errors : 'none');
   } else if (mode === 'bgmdebug') {
     const script = '[bgm,1]\n[se,1]\n[se,1]\n[dia,bgm-test]';
     const info = await run(`(async () => {
@@ -1668,7 +1704,7 @@ app.whenReady().then(async () => {
         se[0].click();
         await wait(700);
         const second = window.PREVIEW_AUDIO.bgm();
-        return { first, second };
+        return { first, second, sfx: window.PREVIEW_AUDIO.sfx() };
       } catch (err) { return { error: String(err && err.message || err), stack: err && err.stack }; }
     })()`);
     console.log(JSON.stringify(info, null, 2));

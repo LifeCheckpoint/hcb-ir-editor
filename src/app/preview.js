@@ -86,19 +86,26 @@ let bgmPaused = false;
 let bgmToken = 0;
 let bgmPlays = 0;
 let bgmCreates = 0;
+let bgmPath = '';
 const bgmUrls = new Map();
 const sfxUrls = new Map();
 const sfxAudios = [];
 let voiceAudio = null;
 let voiceToken = 0;
 let lastSfxBlock = '';
+let lastSfxInfo = null;
 
 function audioEntry(kind, no) {
   if (no == null || no === '') return null;
   if (!window.MAPPING || !window.MAPPING.has() || !window.RES || window.RES.mode() !== 'scan') return null;
   const file = kind === 'voice' ? window.MAPPING.voiceFile(no) : window.MAPPING.audioFile(kind, no);
   if (!file) return null;
-  return window.RES.find(file);
+  // 不能走 RES.find(file)：001 在 bgm.bin / se.bin 里同名，
+  // RES.find 按归档顺序找会先把 SE 解析成 BGM。
+  const archive = kind === 'voice' ? 'voice.bin' : kind === 'se' ? 'se.bin' : 'bgm.bin';
+  const entry = window.RES.entries(archive).find((e) => e.name === file);
+  if (!entry) return null;
+  return entry;
 }
 
 function audioUrl(entry) {
@@ -120,7 +127,8 @@ function audioUrl(entry) {
 function playSfx(kind, no) {
   const hit = audioEntry(kind, no);
   if (!hit) return;
-  audioUrl(hit.entry).then((url) => {
+  lastSfxInfo = { kind, no: String(no), path: hit.path || '', name: hit.name || '' };
+  audioUrl(hit).then((url) => {
     if (!url) return;
     const audio = new Audio(url);
     audio.volume = 0.82;
@@ -152,7 +160,7 @@ function playVoice(no) {
   const hit = audioEntry('voice', no);
   if (!hit) return;
   const token = voiceToken;
-  audioUrl(hit.entry).then((url) => {
+  audioUrl(hit).then((url) => {
     if (token !== voiceToken || !url) return;
     const audio = new Audio(url);
     audio.volume = 0.9;
@@ -483,6 +491,7 @@ function stopBgm() {
     bgmAudio = null;
   }
   bgmKey = '';
+  bgmPath = '';
 }
 
 function bgmEntry(no) {
@@ -490,7 +499,10 @@ function bgmEntry(no) {
   if (!window.MAPPING || !window.MAPPING.has() || !window.RES || window.RES.mode() !== 'scan') return null;
   const file = window.MAPPING.audioFile('bgm', no);
   if (!file) return null;
-  return window.RES.find(file);
+  // 同 audioEntry：BGM 必须限定在 bgm.bin，不能先命中 se.bin 的同名 001。
+  const entry = window.RES.entries('bgm.bin').find((e) => e.name === file);
+  if (!entry) return null;
+  return { entry: entry };
 }
 
 function bgmUrl(entry) {
@@ -526,6 +538,7 @@ function syncBgm(no) {
   }
   stopBgm();
   bgmKey = key;
+  bgmPath = entry.path || '';
   const token = bgmToken;
   updateAudioButton(true);
   bgmUrl(entry).then((url) => {
@@ -557,6 +570,7 @@ window.PREVIEW_AUDIO = {
   bgm() {
     return {
       key: bgmKey,
+      path: bgmPath,
       hasAudio: !!bgmAudio,
       paused: bgmPaused,
       plays: bgmPlays,
@@ -565,6 +579,9 @@ window.PREVIEW_AUDIO = {
   },
   voice() {
     return { active: !!voiceAudio, token: voiceToken };
+  },
+  sfx() {
+    return lastSfxInfo;
   },
 };
 

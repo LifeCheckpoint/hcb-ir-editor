@@ -40,6 +40,8 @@ try {
   check('bgm key is logical', info.first && info.first.key === 'bgm:1', info);
   check('bgm starts once', info.first && info.first.plays === 1 && info.first.creates === 1, info);
   check('same block does not restart bgm', info.second && info.second.plays === 1 && info.second.creates === 1, info);
+  check('bgm resolves bgm.bin', info.first && /[\\/]bgm[\\/]001$/.test(info.first.path || ''), info);
+  check('se resolves se.bin', info.sfx && /[\\/]se[\\/]001$/.test(info.sfx.path || ''), info);
   console.log('all BGM preview checks passed');
 } catch (err) {
   console.error('BGM preview check failed:', String(err && err.message || err));
