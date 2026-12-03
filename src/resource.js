@@ -515,29 +515,41 @@
     if (window.RES && window.RES.mode() === 'scan') {
       hydrateThumbs(detailEl);
       hydrateAudio(detailEl);
+      hydrateSheet(detailEl);
     }
   }
 
   function assetPreview(a, e) {
     if (a.kind === 'sprite') {
-      const base = e.name.replace(/^CHR_/, '');
-      const shot =
-        a.scanned && e.path
+      const base = e.name
+        .replace(/^CHR_/, '')
+        .replace(/_表情$/, '')
+        .replace(/[LUS]$/, '');
+      const sheet = /_表情$/.test(e.name);
+      const shot = sheet
+        ? '<div class="sheet-preview" data-sheet="' +
+          esc(JSON.stringify({ path: e.path, offset: e.offset, size: e.size })) +
+          '"><div class="sheet-preview__head"><b>表情网格</b><span class="sheet-preview__count">解包中…</span></div>' +
+          '<div class="sheet-grid"></div></div>'
+        : a.scanned && e.path
           ? '<div class="asset-frame asset-frame--img"><img class="asset-thumb" data-thumb="' + esc(e.path) + '" data-off="' + e.offset + '" data-size="' + e.size + '" alt=""></div>'
           : '<div class="asset-frame"><span class="asset-frame__tag">hzc1 未解码</span>' +
             '<div class="layer-canvas"><span class="layer-slab layer-slab--body">身体</span><span class="layer-slab layer-slab--face">表情</span></div></div>';
-      return (
-        shot +
-        '<div class="layer-stack">' +
-        [['身体层', base], ['表情层', base + '_表情'], ['下半身 L', base + 'L'], ['上半身 U', base + 'U']]
-          .map(([label, target]) => {
-            const full = 'CHR_' + target;
-            const exists = !!findEntries(full).length;
-            return '<button class="layer-row' + (e.name === full ? ' is-on' : '') + (exists ? '' : ' is-missing') + '" type="button" data-layer="' + esc(full) + '"' + (exists ? '' : ' disabled') + '>' +
-              '<span class="layer-row__dot"></span><span class="layer-row__name">' + label + '</span><span class="layer-row__file">' + esc(target) + '</span></button>';
-          }).join('') +
-        '</div><p class="note-line">身体与表情是两份文件，L / U 是上下半身分块。</p>'
-      );
+      const layers = [
+        ['身体层', base],
+        ['表情层', base + '_表情'],
+        ['L 分辨率变体', base + 'L'],
+        ['U 分辨率变体', base + 'U'],
+      ]
+        .map(([label, target]) => {
+          const full = 'CHR_' + target;
+          const exists = !!findEntries(full).length;
+          return '<button class="layer-row' + (e.name === full ? ' is-on' : '') + (exists ? '' : ' is-missing') + '" type="button" data-layer="' + esc(full) + '"' + (exists ? '' : ' disabled') + '>' +
+            '<span class="layer-row__dot"></span><span class="layer-row__name">' + label + '</span><span class="layer-row__file">' + esc(target) + '</span></button>';
+        })
+        .join('');
+      return shot + '<div class="layer-stack">' + layers + '</div>' +
+        '<p class="note-line">身体与表情是两份文件；L / U 是不同分辨率变体，不是上下半身分块。</p>';
     }
     if (a.kind === 'voice' || a.kind === 'bgm' || a.kind === 'se') {
       const playable = a.scanned && e.path && window.shell && window.shell.loadAudio;
@@ -557,6 +569,53 @@
   }
 
   /* 扫描模式下预览图按需解码，解完替换占位 */
+  function hydrateSheet(root) {
+    const card = root.querySelector('[data-sheet]');
+    if (!card || !window.RES || window.RES.mode() !== 'scan') return;
+    const info = JSON.parse(card.dataset.sheet || '{}');
+    const grid = card.querySelector('.sheet-grid');
+    const count = card.querySelector('.sheet-preview__count');
+    if (!grid || !info.path) return;
+    window.RES.sheet({ path: info.path, offset: info.offset, size: info.size }, 2000).then((data) => {
+      if (!card.isConnected) return;
+      if (!data || !data.dataUrl) {
+        if (count) count.textContent = '这种格式还没解';
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        if (!card.isConnected) return;
+        const cols = Math.max(1, Number(data.cols) || 6);
+        const rows = Math.max(1, Number(data.rows) || Math.ceil((Number(data.cells) || cols * cols) / cols));
+        const cells = Math.max(1, Number(data.cells) || cols * rows);
+        const sw = img.naturalWidth / cols;
+        const sh = img.naturalHeight / rows;
+        grid.style.gridTemplateColumns = 'repeat(' + cols + ', minmax(0, 1fr))';
+        grid.innerHTML = '';
+        for (let i = 0; i < cells; i += 1) {
+          const cell = document.createElement('div');
+          cell.className = 'sheet-cell';
+          cell.title = '表情 ' + (i + 1);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(sw));
+          canvas.height = Math.max(1, Math.round(sh));
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, (i % cols) * sw, Math.floor(i / cols) * sh, sw, sh, 0, 0, canvas.width, canvas.height);
+          const label = document.createElement('span');
+          label.className = 'sheet-cell__no';
+          label.textContent = String(i + 1);
+          cell.appendChild(canvas);
+          cell.appendChild(label);
+          grid.appendChild(cell);
+        }
+        if (count) count.textContent = cells + ' 格 · ' + cols + ' 列';
+      };
+      img.src = data.dataUrl;
+    }).catch(() => {
+      if (card.isConnected && count) count.textContent = '这种格式还没解';
+    });
+  }
+
   function hydrateThumbs(root) {
     root.querySelectorAll('img[data-thumb]').forEach(async (img) => {
       const entry = { path: img.dataset.thumb, offset: Number(img.dataset.off), size: Number(img.dataset.size) };

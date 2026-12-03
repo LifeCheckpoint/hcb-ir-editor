@@ -18,6 +18,7 @@
     "test:preview:m3": "node tools/test-preview-m3.cjs",
     "test:preview:bgm": "node tools/test-preview-bgm.cjs",
     "test:preview:scale": "node tools/test-preview-scale.cjs",
+    "test:resource:sheet": "node tools/test-resource-sheet.cjs",
     "shot": "electron tools/capture.cjs shots/shot.png default",
     "shot:select": "electron tools/capture.cjs shots/select.png select",
     "shot:dsl": "electron tools/capture.cjs shots/dsl.png dsl",

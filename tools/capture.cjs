@@ -148,6 +148,30 @@ app.whenReady().then(async () => {
     await wait(250);
     await run(`document.querySelector('[data-archive="7"]').click()`);
     await wait(350);
+  } else if (mode === 'ressheet') {
+    const info = await run(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const res = await window.shell.scanResources(${JSON.stringify(GAME_DIR)});
+      window.RES.setScan(res);
+      document.querySelector('.workspace-switch__btn[data-workspace="resource"]').click();
+      await wait(500);
+      const archive = [...document.querySelectorAll('[data-archive]')].find((n) => n.textContent.includes('graph_bs'));
+      if (archive) archive.click();
+      await wait(500);
+      const row = [...document.querySelectorAll('.res-table tbody tr')].find((n) => n.textContent.includes('葉月_基_制服_表情'));
+      if (!row) return { error: 'no sheet row' };
+      row.click();
+      await wait(1200);
+      return {
+        cells: document.querySelectorAll('.sheet-grid .sheet-cell').length,
+        count: document.querySelector('.sheet-preview__count')?.textContent || '',
+        cols: getComputedStyle(document.querySelector('.sheet-grid') || document.body).gridTemplateColumns,
+        layers: [...document.querySelectorAll('.layer-row__name')].map((n) => n.textContent),
+      };
+    })()`);
+    console.log(JSON.stringify(info, null, 2));
+    console.log('console errors:', errors.length ? errors : 'none');
+    await wait(500);
   } else if (mode === 'hover') {
     await forceHover('.block[data-type="bg"]');
   } else if (mode === 'measure') {
