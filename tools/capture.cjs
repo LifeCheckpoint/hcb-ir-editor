@@ -162,6 +162,8 @@ app.whenReady().then(async () => {
       if (!row) return { error: 'no sheet row' };
       row.click();
       await wait(1200);
+      const preview = document.querySelector('#preview');
+      if (preview) preview.style.display = 'none';
       return {
         cells: document.querySelectorAll('.sheet-grid .sheet-cell').length,
         count: document.querySelector('.sheet-preview__count')?.textContent || '',
