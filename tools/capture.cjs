@@ -1431,6 +1431,28 @@ app.whenReady().then(async () => {
     })()`);
     console.log(JSON.stringify(info, null, 2));
     console.log('console errors:', errors.length ? errors : 'none');
+  } else if (mode === 'settingsshot') {
+    await run(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      document.querySelector('.menu-btn[data-menu="file"]').click();
+      await wait(120);
+      const item = [...document.querySelectorAll('.menubar__drop .menu-item')].find((n) => n.textContent.includes('项目设置'));
+      if (item) item.click();
+      await wait(350);
+      const tabName = ${JSON.stringify(process.env.SETTINGS_TAB || '')};
+      if (tabName) {
+        const tab = [...document.querySelectorAll('.project-settings__tab')].find((n) => n.textContent.trim() === tabName);
+        if (tab) tab.click();
+        await wait(150);
+      }
+      if (tabName === '预览') {
+        const select = document.querySelector('.project-settings__select-btn');
+        if (select) select.click();
+        await wait(150);
+      }
+      return true;
+    })()`);
+    console.log('console errors:', errors.length ? errors : 'none');
   } else if (mode === 'projsettings') {
     const info = await run(`(async () => {
       try {
@@ -1450,7 +1472,14 @@ app.whenReady().then(async () => {
         set('stage.l', 480); set('stage.m', 960); set('stage.r', 1440);
         set('depth.sprite', 1200); set('depth.background', 1300); set('depth.cg', 1400);
         set('sprite.height', 80); set('sprite.maxWidth', 40);
-        set('preview.easing', 'back-out');
+        const previewTab = [...panel.querySelectorAll('.project-settings__tab')].find((n) => n.textContent.trim() === '预览');
+        if (previewTab) previewTab.click();
+        await wait(60);
+        const selectBtn = panel.querySelector('.project-settings__select-btn');
+        if (selectBtn) selectBtn.click();
+        await wait(60);
+        const option = [...panel.querySelectorAll('.project-settings__select-option')].find((n) => n.textContent.includes('回弹'));
+        if (option) option.click();
         const apply = [...panel.querySelectorAll('button')].find((n) => n.textContent.trim() === '应用');
         click(apply);
         await wait(500);

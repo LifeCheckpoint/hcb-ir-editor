@@ -181,6 +181,64 @@ function openProjectSettingsDialog() {
   const body = el('div', 'imp__body project-settings__body');
   panel.appendChild(body);
 
+  const tabs = [
+    ['stage', '舞台', '画布尺寸、站位与底部基线'],
+    ['visual', '画面', '图层深度与背景缩放'],
+    ['sprite', '立绘', '立绘兜底尺寸与锚点'],
+    ['preview', '预览', '时间预览与动画行为'],
+  ];
+  const layout = el('div', 'project-settings__layout');
+  const nav = el('nav', 'project-settings__nav');
+  nav.setAttribute('role', 'tablist');
+  nav.setAttribute('aria-label', '项目设置分类');
+  const panels = {};
+  const panelEls = {};
+  const content = el('div', 'project-settings__content');
+  tabs.forEach(([key, label, desc]) => {
+    const navBtn = el('button', 'project-settings__tab', esc(label));
+    navBtn.type = 'button';
+    navBtn.setAttribute('role', 'tab');
+    navBtn.dataset.tab = key;
+    navBtn.setAttribute('aria-controls', 'settings-panel-' + key);
+    nav.appendChild(navBtn);
+
+    const pane = el('section', 'project-settings__panel');
+    pane.id = 'settings-panel-' + key;
+    pane.dataset.panel = key;
+    pane.setAttribute('role', 'tabpanel');
+    pane.hidden = true;
+    const paneHead = el('div', 'project-settings__panel-head');
+    paneHead.appendChild(el('h2', 'project-settings__panel-title', esc(label)));
+    paneHead.appendChild(el('p', 'project-settings__panel-desc', esc(desc)));
+    pane.appendChild(paneHead);
+    const paneBody = el('div', 'project-settings__panel-body');
+    pane.appendChild(paneBody);
+    panels[key] = paneBody;
+    panelEls[key] = { nav: navBtn, pane };
+    content.appendChild(pane);
+  });
+  layout.appendChild(nav);
+  layout.appendChild(content);
+  body.appendChild(layout);
+
+  function activateTab(key) {
+    const active = panelEls[key] ? key : 'stage';
+    Object.keys(panelEls).forEach((id) => {
+      const on = id === active;
+      panelEls[id].pane.hidden = !on;
+      panelEls[id].nav.classList.toggle('is-active', on);
+      panelEls[id].nav.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  }
+  nav.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-tab]');
+    if (btn) activateTab(btn.dataset.tab);
+  });
+  overlay.addEventListener('pointerdown', (e) => {
+    if (!e.target.closest('.project-settings__select')) closeAllSelects();
+  });
+  activateTab('stage');
+
   const inputs = {};
   const field = (key, value, opts) => {
     opts = opts || {};
@@ -198,20 +256,128 @@ function openProjectSettingsDialog() {
     inputs[key] = input;
     return wrap;
   };
+  const selectViews = {};
+  const selectMenus = [];
+  function closeAllSelects(exceptMenu) {
+    selectMenus.forEach(({ menu, button }) => {
+      if (menu === exceptMenu) return;
+      menu.hidden = true;
+      button.setAttribute('aria-expanded', 'false');
+    });
+  }
   const selectField = (key, value, options) => {
-    const wrap = el('div', 'project-settings__control');
-    const select = el('select', 'control project-settings__input');
+    const wrap = el('div', 'project-settings__select');
+    const native = document.createElement('select');
+    native.className = 'project-settings__native';
+    native.dataset.setting = key;
+    native.tabIndex = -1;
+    native.setAttribute('aria-hidden', 'true');
+    const byValue = new Map(options);
     options.forEach(([val, label]) => {
       const opt = document.createElement('option');
       opt.value = val;
       opt.textContent = label;
-      select.appendChild(opt);
+      native.appendChild(opt);
     });
-    select.value = value;
-    select.dataset.setting = key;
-    select.addEventListener('change', clearSettingsError);
-    wrap.appendChild(select);
-    inputs[key] = select;
+    native.value = value;
+
+    const button = el('button', 'project-settings__select-btn');
+    button.type = 'button';
+    button.setAttribute('aria-haspopup', 'listbox');
+    button.setAttribute('aria-expanded', 'false');
+    const buttonLabel = el('span', 'project-settings__select-value', esc(byValue.get(value) || value));
+    button.appendChild(buttonLabel);
+    button.insertAdjacentHTML('beforeend', icon('chevron-down', 'icon icon--12'));
+
+    const menu = el('div', 'project-settings__select-menu');
+    menu.hidden = true;
+    menu.setAttribute('role', 'listbox');
+    const optButtons = [];
+    options.forEach(([val, label]) => {
+      const opt = el('button', 'project-settings__select-option');
+      opt.type = 'button';
+      opt.dataset.value = val;
+      opt.setAttribute('role', 'option');
+      opt.innerHTML =
+        '<span>' + esc(label) + '</span>' +
+        '<span class="project-settings__check">' + icon('check', 'icon icon--12') + '</span>';
+      opt.addEventListener('click', () => {
+        setValue(val, true);
+        closeMenu(true);
+      });
+      menu.appendChild(opt);
+      optButtons.push(opt);
+    });
+
+    function setValue(next, emit) {
+      const v = byValue.has(next) ? next : options[0][0];
+      native.value = v;
+      buttonLabel.textContent = byValue.get(v) || v;
+      optButtons.forEach((opt) => {
+        const on = opt.dataset.value === v;
+        opt.classList.toggle('is-selected', on);
+        opt.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      if (emit) {
+        native.dispatchEvent(new Event('change', { bubbles: true }));
+        clearSettingsError();
+      }
+    }
+
+    function openMenu() {
+      closeAllSelects(menu);
+      menu.hidden = false;
+      button.setAttribute('aria-expanded', 'true');
+      const selected = optButtons.find((opt) => opt.dataset.value === native.value);
+      (selected || optButtons[0]).focus();
+    }
+    function closeMenu(restoreFocus) {
+      menu.hidden = true;
+      button.setAttribute('aria-expanded', 'false');
+      if (restoreFocus) button.focus();
+    }
+
+    button.addEventListener('click', () => {
+      if (menu.hidden) openMenu();
+      else closeMenu(false);
+    });
+    button.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        openMenu();
+      } else if (e.key === 'Escape' && !menu.hidden) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeMenu(true);
+      }
+    });
+    menu.addEventListener('keydown', (e) => {
+      const at = optButtons.indexOf(document.activeElement);
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeMenu(true);
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const step = e.key === 'ArrowDown' ? 1 : -1;
+        const next = (at + step + optButtons.length) % optButtons.length;
+        optButtons[next].focus();
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (at >= 0) {
+          setValue(optButtons[at].dataset.value, true);
+          closeMenu(true);
+        }
+      }
+    });
+
+    wrap.appendChild(button);
+    wrap.appendChild(menu);
+    wrap.appendChild(native);
+    selectMenus.push({ menu, button });
+    inputs[key] = native;
+    selectViews[key] = { setValue, sync: () => setValue(native.value, false) };
+    setValue(value, false);
     return wrap;
   };
   const row = (label, controls) => {
@@ -222,10 +388,10 @@ function openProjectSettingsDialog() {
     line.appendChild(ctl);
     return line;
   };
-  const group = (title) => {
+  const group = (title, tab) => {
     const section = el('section', 'project-settings__group');
     section.appendChild(el('div', 'project-settings__title', esc(title)));
-    body.appendChild(section);
+    (panels[tab] || panels.stage).appendChild(section);
     return section;
   };
   const anchorField = (label, key, value) => {
@@ -235,7 +401,7 @@ function openProjectSettingsDialog() {
     return wrap;
   };
 
-  const stageGroup = group('舞台');
+  const stageGroup = group('画布', 'stage');
   const sizeRow = el('div', 'project-settings__pair');
   sizeRow.appendChild(field('stage.width', settings.stage.width, { min: 320, max: 7680, unit: 'px' }));
   sizeRow.appendChild(el('span', 'project-settings__times', '×'));
@@ -252,13 +418,13 @@ function openProjectSettingsDialog() {
     row('底部基线', field('stage.bottom', settings.stage.bottom, { min: 0, max: settings.stage.height, unit: 'px' }))
   );
 
-  const depthGroup = group('深度');
+  const depthGroup = group('深度', 'visual');
   depthGroup.appendChild(row('立绘默认 z', field('depth.sprite', settings.depth.sprite, { min: 100, max: 10000 })));
   depthGroup.appendChild(row('背景 z', field('depth.background', settings.depth.background, { min: 100, max: 10000 })));
   depthGroup.appendChild(row('CG z', field('depth.cg', settings.depth.cg, { min: 100, max: 10000 })));
   depthGroup.appendChild(row('背景缩放', field('image.zoom', settings.image.zoom, { min: 50, max: 200, step: 0.1, unit: '%' })));
 
-  const spriteGroup = group('立绘显示');
+  const spriteGroup = group('立绘布局', 'sprite');
   spriteGroup.appendChild(
     row('兜底高度', field('sprite.height', settings.sprite.height, { min: 10, max: 200, step: 0.1, unit: '%' }))
   );
@@ -277,7 +443,7 @@ function openProjectSettingsDialog() {
   pivotRow.appendChild(field('sprite.pivotY', settings.sprite.pivotY, { min: 0, max: 100, step: 0.1, unit: '%' }));
   spriteGroup.appendChild(row('图内锚点', pivotRow));
 
-  const previewGroup = group('预览');
+  const previewGroup = group('动画', 'preview');
   previewGroup.appendChild(
     row(
       '缓动曲线',
@@ -351,6 +517,7 @@ function openProjectSettingsDialog() {
     inputs['sprite.pivotX'].value = settingsValue.sprite.pivotX;
     inputs['sprite.pivotY'].value = settingsValue.sprite.pivotY;
     inputs['preview.easing'].value = settingsValue.preview.easing;
+    Object.keys(selectViews).forEach((key) => selectViews[key].sync());
   }
 
   function applySettings() {
