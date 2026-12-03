@@ -117,6 +117,11 @@ try {
     check('black clears snow/fog', info.snow == null && info.fog === false, info);
   });
 
+  runCase('ruby', '[bg,500]\n[dia,……[???|能稍微听我说几句话吗。]]', (info) => {
+    check('ruby rendered', !!info.ruby, info);
+    check('ruby has stroke', info.ruby && parseFloat(info.ruby.stroke) > 0, info);
+  });
+
   console.log('all M1 preview checks passed');
 } catch (err) {
   console.error('M1 preview check failed:', String(err && err.message || err));

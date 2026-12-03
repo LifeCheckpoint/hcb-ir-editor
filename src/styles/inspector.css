@@ -692,6 +692,12 @@
   text-shadow: 0 1px 2px rgba(255, 255, 255, 0.35);
 }
 
+.stage--canvas.is-screen-white .stage-ruby rt {
+  color: #2b2a27;
+  -webkit-text-stroke: 0.34px rgba(255, 255, 255, 0.7);
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.4);
+}
+
 .stage__frame {
   position: relative;
   isolation: isolate;
@@ -887,13 +893,13 @@
 }
 
 .stage-ruby rt {
-  color: rgba(255, 255, 255, 0.8);
+  color: rgba(255, 255, 255, 0.94);
   font-size: 0.6em;
-  font-weight: var(--font-weight-normal);
+  font-weight: var(--font-weight-medium);
   line-height: 1.05;
   letter-spacing: 0.02em;
-  -webkit-text-stroke: 0.22px rgba(205, 205, 205, 0.55);
-  text-shadow: 0 1px 1px rgba(15, 15, 15, 0.15);
+  -webkit-text-stroke: 0.34px rgba(32, 32, 29, 0.62);
+  text-shadow: 0 0 2px rgba(15, 15, 15, 0.42), 0 1px 2px rgba(15, 15, 15, 0.35);
 }
 
 .stage.is-dark .stage__bgname,

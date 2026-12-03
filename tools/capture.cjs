@@ -1600,6 +1600,7 @@ app.whenReady().then(async () => {
         const text = document.querySelector('#preview .stage__text');
         const boxRect = box ? box.getBoundingClientRect() : null;
         const stageRect = stage ? stage.getBoundingClientRect() : null;
+        const ruby = document.querySelector('#preview .stage-ruby rt');
         let layers = null;
         try {
           const hit = typeof window.currentBlock === 'function' ? window.currentBlock() : null;
@@ -1622,6 +1623,11 @@ app.whenReady().then(async () => {
           stageRect: stageRect ? { top: stageRect.top, bottom: stageRect.bottom, left: stageRect.left, right: stageRect.right } : null,
           text: text ? text.textContent : null,
           textColor: text ? getComputedStyle(text).color : null,
+          ruby: ruby ? {
+            stroke: getComputedStyle(ruby).webkitTextStrokeWidth,
+            strokeColor: getComputedStyle(ruby).webkitTextStrokeColor,
+            size: getComputedStyle(ruby).fontSize,
+          } : null,
           snow: layers ? window.stageLayers(window.currentBlock().scene, window.currentBlock().block).snow : null,
           fog: layers ? window.stageLayers(window.currentBlock().scene, window.currentBlock().block).fog : null,
           layers,
