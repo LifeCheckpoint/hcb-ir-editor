@@ -175,9 +175,8 @@ function playVoice(no) {
 }
 
 function playBlockAudio(block) {
-  // 切换块时先停掉上一句语音；SE 仍可短暂重叠。
-  stopVoice();
   if (!block) return;
+  // 只有切到新的语音块才停旧语音；普通对话/SE 不打断当前语音。
   if (block.type === 'se' && block.data && block.data.no !== '' && block.data.no != null && block.data.mode !== 'end') {
     playSfx('se', block.data.no);
   } else if (block.type === 'cha' && block.data && block.data.voice !== '' && block.data.voice != null) {
