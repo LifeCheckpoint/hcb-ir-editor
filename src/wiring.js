@@ -80,6 +80,18 @@
     return hits.find((e) => /_000$/.test(e.name)) || hits[0] || null;
   }
 
+  function bgBlurEntry(id, diff) {
+    if (id == null || id === '') return null;
+    if (!root.RES || root.RES.mode() !== 'scan') return null;
+    const info = bgInfo(id, diff);
+    if (!info || !info.file) return null;
+    const list = root.RES.entries('graph_bg.bin');
+    const exact = list.find((e) => e.name === info.file + 'b');
+    if (exact) return exact;
+    const hits = list.filter((e) => e.name.startsWith(info.file + 'b'));
+    return hits.find((e) => /_000$/.test(e.name)) || hits[0] || null;
+  }
+
   function bgRef(id, diff) {
     if (id == null || id === '') return { ok: false, text: '还没选背景' };
     const info = bgInfo(id, diff);
@@ -222,6 +234,7 @@
     bgInfo,
     bgFile,
     bgEntry,
+    bgBlurEntry,
     bgBroken,
     bgRef,
     cgDecl,

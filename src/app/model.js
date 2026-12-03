@@ -413,6 +413,11 @@
     const bgScale = imageZoom * bgFactor / camDepth;
     const bgTx = -(1000 * (Number(cam.x) || 0) / camDepth) * imageZoom;
     const bgTy = -(1000 * (Number(cam.y) || 0) / camDepth) * imageZoom;
+    /* The original game fades a pre-blurred BGxxxb prim over the sharp BG:
+       alpha = clamp(z - 250, 0, 255), but zero until the difference reaches 150
+       (z=400), matching the HCB wrapper's threshold. */
+    const blurAlpha = Math.max(0, Math.min(255, (Number(cam.z) || 0) - 250));
+    const blurVisible = blurAlpha >= 150;
     const layers = [];
     const sequence = new Map();
     (st.layerOrder || []).forEach((key, index) => sequence.set(key, index));
@@ -423,6 +428,14 @@
         kind: 'bg', order: seqOf('bg', 0), entry: bgEntry,
         scale: bgScale, tx: bgTx, ty: bgTy, zoom: imageZoom,
       });
+      const bgBlurEntry = st.bg != null && window.WIRING ? window.WIRING.bgBlurEntry(st.bg, st.bgDiff) : null;
+      if (bgBlurEntry && blurVisible) {
+        layers.push({
+          kind: 'bg-blur', order: seqOf('bg', 0) + 0.001, entry: bgBlurEntry,
+          scale: bgScale, tx: bgTx, ty: bgTy, zoom: imageZoom,
+          alpha: blurAlpha,
+        });
+      }
     }
 
     const order = (st.spriteOrder || []).filter((k) => st.sprites[k]);

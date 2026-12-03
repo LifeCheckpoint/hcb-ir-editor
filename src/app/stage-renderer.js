@@ -129,17 +129,20 @@
     ctx.restore();
   }
 
-  function drawBackground(ctx, model, image) {
+  function drawBackgroundLayer(ctx, model, image, layer, alpha) {
     const w = model.width;
     const h = model.height;
-    const layer = model.layers.find((x) => x.kind === 'bg');
-    if (layer && image) {
-      ctx.save();
-      ctx.translate(w / 2 + layer.tx, h / 2 + layer.ty);
-      ctx.scale(layer.scale, layer.scale);
-      ctx.drawImage(image, -w / 2, -h / 2, w, h);
-      ctx.restore();
-    }
+    if (!layer || !image) return;
+    ctx.save();
+    if (alpha != null) ctx.globalAlpha = Math.max(0, Math.min(1, alpha / 255));
+    ctx.translate(w / 2 + layer.tx, h / 2 + layer.ty);
+    ctx.scale(layer.scale, layer.scale);
+    ctx.drawImage(image, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  }
+
+  function drawBackground(ctx, model, image) {
+    drawBackgroundLayer(ctx, model, image, model.layers.find((x) => x.kind === 'bg'), null);
   }
 
   function drawCg(ctx, layer, image) {
@@ -231,7 +234,7 @@
 
   async function prepare(model) {
     for (const layer of model.layers) {
-      if (layer.kind === 'bg' || layer.kind === 'cg') await entryImage(layer.entry, model.width);
+      if (layer.kind === 'bg' || layer.kind === 'bg-blur' || layer.kind === 'cg') await entryImage(layer.entry, model.width);
       else if (layer.kind === 'sprite') await spriteImage(layer);
     }
   }
@@ -265,6 +268,9 @@
         const bg = await entryImage(layer.entry, w);
         if (bg) drawBackground(ctx, model, bg);
         else placeholder(ctx, 0, 0, w, h, '背景缺失');
+      } else if (layer.kind === 'bg-blur') {
+        const blur = await entryImage(layer.entry, w);
+        if (blur) drawBackgroundLayer(ctx, model, blur, layer, layer.alpha);
       } else if (layer.kind === 'sprite') {
         const image = await spriteImage(layer);
         if (image) {
