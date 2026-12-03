@@ -1670,6 +1670,7 @@ app.whenReady().then(async () => {
         const stageRect = stage ? stage.getBoundingClientRect() : null;
         const ruby = document.querySelector('#preview .stage-ruby rt');
         let layers = null;
+        let stateInfo = null;
         try {
           const hit = typeof window.currentBlock === 'function' ? window.currentBlock() : null;
           if (hit && typeof window.stageLayers === 'function') {
@@ -1680,6 +1681,13 @@ app.whenReady().then(async () => {
               entry: layer.entry && { name: layer.entry.name, w: layer.entry.w, h: layer.entry.h, offsetX: layer.entry.offsetX, offsetY: layer.entry.offsetY },
               sheet: layer.sheet && { name: layer.sheet.name, cellW: layer.sheet.cellW, cellH: layer.sheet.cellH, cells: layer.sheet.cells, faceX: layer.sheet.faceX, faceY: layer.sheet.faceY },
             } : null }));
+            const state = window.stageState(hit.scene, hit.block);
+            stateInfo = {
+              bg: state.bg == null ? null : state.bg,
+              sprites: Object.keys(state.sprites || {}).length,
+              snow: state.snow,
+              fog: !!state.fog,
+            };
           }
         } catch (_) {}
         return {
@@ -1699,6 +1707,7 @@ app.whenReady().then(async () => {
           bgm: window.PREVIEW_AUDIO && window.PREVIEW_AUDIO.bgm ? window.PREVIEW_AUDIO.bgm() : null,
           snow: layers ? window.stageLayers(window.currentBlock().scene, window.currentBlock().block).snow : null,
           fog: layers ? window.stageLayers(window.currentBlock().scene, window.currentBlock().block).fog : null,
+          state: stateInfo,
           layers,
         };
       } catch (err) { return { error: String(err && err.message || err), stack: err && err.stack }; }

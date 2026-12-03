@@ -283,6 +283,16 @@
       } else if (b.type === 'eyecatch') {
         st.screen = null;
         st.eyecatch = d.no == null || d.no === '' ? '1' : String(d.no);
+        // 过场是独立全屏画面：进入时清掉之前的背景/CG/立绘/粒子。
+        st.bg = null;
+        st.bgDiff = null;
+        st.cg = null;
+        st.cgData = null;
+        st.sprites = {};
+        st.spriteOrder = [];
+        st.layerOrder = [];
+        st.snow = null;
+        st.fog = false;
       } else if (b.type === 'movie') {
         st.screen = b.type;
       }

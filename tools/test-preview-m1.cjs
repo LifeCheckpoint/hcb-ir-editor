@@ -122,11 +122,12 @@ try {
     check('ruby has stroke', info.ruby && parseFloat(info.ruby.stroke) > 0, info);
   });
 
-  runCase('eyecatch', '[bgm,1]\n[bg,500]\n[eyecatch,1]', (info) => {
+  runCase('eyecatch', '[bgm,1]\n[bg,500]\n[bs,3,1,0,12,1,m,1600,0,0,1]\n[snow,1]\n[fog]\n[eyecatch,1]', (info) => {
     const kinds = (info.layers || []).map((x) => x.kind);
     check('eyecatch bg layer', kinds.includes('eyecatch-bg'), info);
     check('eyecatch title layer', kinds.includes('eyecatch-title'), info);
     check('eyecatch hides dialog', !info.box && !info.text, info);
+    check('eyecatch clears other graphics', info.state && info.state.bg == null && info.state.sprites === 0 && info.state.snow == null && info.state.fog === false, info);
     check('eyecatch ducks bgm', info.bgm && info.bgm.ducked === true, info);
   });
 
