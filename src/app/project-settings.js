@@ -522,6 +522,7 @@ function openProjectSettingsDialog() {
     inputs['sprite.pivotX'].value = settingsValue.sprite.pivotX;
     inputs['sprite.pivotY'].value = settingsValue.sprite.pivotY;
     inputs['preview.easing'].value = settingsValue.preview.easing;
+    inputs['preview.motionBlur'].value = settingsValue.preview.motionBlur;
     Object.keys(selectViews).forEach((key) => selectViews[key].sync());
   }
 
@@ -545,6 +546,7 @@ function openProjectSettingsDialog() {
     const spritePivotX = readNumber('sprite.pivotX', '图内锚点 X', 0, 100, false);
     const spritePivotY = readNumber('sprite.pivotY', '图内锚点 Y', 0, 100, false);
     const previewEasing = inputs['preview.easing'].value;
+    const previewMotionBlur = readNumber('preview.motionBlur', '运动模糊', 0, 100, true);
     if (
       bottom == null ||
       left == null ||
@@ -559,7 +561,8 @@ function openProjectSettingsDialog() {
       spriteFocal == null ||
       spriteAnchorY == null ||
       spritePivotX == null ||
-      spritePivotY == null
+      spritePivotY == null ||
+      previewMotionBlur == null
     ) {
       return;
     }
@@ -575,7 +578,7 @@ function openProjectSettingsDialog() {
         pivotX: spritePivotX,
         pivotY: spritePivotY,
       },
-      preview: { easing: previewEasing },
+      preview: { easing: previewEasing, motionBlur: previewMotionBlur },
     });
     if (JSON.stringify(next) !== JSON.stringify(getProjectSettings())) setProjectSettings(next);
     closeProjectSettingsDialog();

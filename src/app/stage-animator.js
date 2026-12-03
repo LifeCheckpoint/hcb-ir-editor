@@ -58,6 +58,9 @@
     if (block.type === 'bs_move' || block.type === 'v3d' || block.type === 'motion' || block.type === 'effect') {
       return Math.max(0, num(d.time, 0));
     }
+    /* A bs block can introduce a sprite; give it a short appear window so the
+       alpha ramp is visible instead of popping in at full opacity. */
+    if (block.type === 'bs') return 300;
     if (block.type === 'bs_fade' || block.type === 'bsfade') return 300;
     if (block.type === 'white' || block.type === 'black') return 400;
     if (block.type === 'shake') return 300;
@@ -105,12 +108,16 @@
         const s = Object.assign({}, b);
         s.x = lerp(num(a.x, 0), num(b.x, 0), t);
         s.y = lerp(num(a.y, 0), num(b.y, 0), t);
-        s.z = num(b.z, a.z);
+        s.z = lerp(num(a.z, 1000), num(b.z, 1000), t);
         s.alpha = lerp(a.alpha == null ? 255 : a.alpha, b.alpha == null ? 255 : b.alpha, t);
         s.tint = b.tint || a.tint || null;
         sprites[key] = s;
       } else if (b) {
-        sprites[key] = Object.assign({}, b);
+        /* New sprite: fade it in at its final layout instead of showing it
+           fully opaque on the first frame. */
+        const s = Object.assign({}, b);
+        s.alpha = lerp(0, b.alpha == null ? 255 : b.alpha, t);
+        sprites[key] = s;
       } else if (a && fade) {
         const s = Object.assign({}, a);
         s.alpha = lerp(a.alpha == null ? 255 : a.alpha, 0, t);
