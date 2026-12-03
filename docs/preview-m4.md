@@ -67,6 +67,32 @@ ok canvas resized once per stage
 ok message DOM not rebuilt every frame
 ```
 
+## 文字与浮窗同步缩放
+
+预览对话框文字以浮窗宽度为容器查询基准：
+
+```css
+.preview__body { container-type: inline-size; }
+.preview__stage .stage__box { font-size: clamp(8px, 2.17cqw, 22px); }
+```
+
+- 461px 宽时正文约 10px（与旧基准一致）。
+- 800px 宽时约 17.3px。
+- speaker、ruby、对话框内边距都按 em 一起缩放。
+- 320px 以下用 8px 下限保证可读。
+
+验收：
+
+```text
+npm run test:preview:scale
+
+ok small preview clamps text
+ok medium preview matches base size
+ok large preview scales text
+ok box padding scales with text
+all preview scale checks passed
+```
+
 ## 后续可选优化
 
 - 首帧预加载仍有数百毫秒延迟；可在项目导入后预热当前场景资源。

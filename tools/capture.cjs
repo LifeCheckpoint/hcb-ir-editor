@@ -1431,6 +1431,47 @@ app.whenReady().then(async () => {
     })()`);
     console.log(JSON.stringify(info, null, 2));
     console.log('console errors:', errors.length ? errors : 'none');
+  } else if (mode === 'previewscale') {
+    const info = await run(`(async () => {
+      try {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        window.DSL.importText('[bg,500]\\n[dia,缩放测试文字]', { target: 'new', name: 'scale' });
+        const scan = await window.shell.scanResources(${JSON.stringify(GAME_DIR)});
+        window.RES.setScan(scan);
+        const mapRes = await window.shell.readMapping(${JSON.stringify(MAP_FILE)});
+        window.MAPPING.load(mapRes);
+        window.PROJECT.mappingChanged();
+        await wait(900);
+        const target = [...document.querySelectorAll('.block[data-type="dia"]')].pop();
+        if (!target) return { error: 'no dia block' };
+        target.click();
+        await wait(1200);
+        const preview = document.querySelector('#preview');
+        const body = document.querySelector('#preview .preview__body');
+        const text = document.querySelector('#preview .stage__text');
+        const box = document.querySelector('#preview .stage__box');
+        if (!preview || !body || !text || !box) return { error: 'missing preview nodes' };
+        const measure = async (width) => {
+          preview.style.width = width + 'px';
+          await wait(60);
+          const bodyW = body.getBoundingClientRect().width;
+          return {
+            width,
+            bodyWidth: Math.round(bodyW * 10) / 10,
+            text: getComputedStyle(text).fontSize,
+            speaker: getComputedStyle(document.querySelector('#preview .stage__speaker') || box).fontSize,
+            box: getComputedStyle(box).fontSize,
+            padding: getComputedStyle(box).padding,
+          };
+        };
+        const small = await measure(360);
+        const medium = await measure(461);
+        const large = await measure(800);
+        return { small, medium, large };
+      } catch (err) { return { error: String(err && err.message || err), stack: err && err.stack }; }
+    })()`);
+    console.log(JSON.stringify(info, null, 2));
+    console.log('console errors:', errors.length ? errors : 'none');
   } else if (mode === 'settingsshot') {
     await run(`(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms));
