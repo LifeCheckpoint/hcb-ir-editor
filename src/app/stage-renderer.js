@@ -8,6 +8,8 @@
 
   const imageCache = new Map();
   const compositeCache = new Map();
+  const tintCache = new Map();
+  const stats = { renders: 0, canvasResizes: 0, overlayRebuilds: 0 };
 
   function el(tag, cls) {
     const node = document.createElement(tag);
@@ -184,7 +186,7 @@
   function tintedImage(image, tint) {
     if (!tint || (!tint.r && !tint.g && !tint.b)) return image;
     const key = 'tint:' + (tint.r || 0) + ':' + (tint.g || 0) + ':' + (tint.b || 0) + ':' + (image.src || '').slice(-40);
-    if (imageCache.has(key)) return imageCache.get(key);
+    if (tintCache.has(key)) return tintCache.get(key);
     const canvas = document.createElement('canvas');
     canvas.width = image.naturalWidth || image.width;
     canvas.height = image.naturalHeight || image.height;
@@ -193,7 +195,7 @@
     ctx.globalCompositeOperation = 'source-in';
     ctx.fillStyle = 'rgb(' + (tint.r || 0) + ',' + (tint.g || 0) + ',' + (tint.b || 0) + ')';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    imageCache.set(key, canvas);
+    cacheSet(tintCache, key, canvas, 8);
     return canvas;
   }
 
@@ -235,13 +237,18 @@
   }
 
   async function render(stage, model) {
+    stats.renders += 1;
     const canvas = stage.querySelector('.stage__canvas');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     const w = model.width;
     const h = model.height;
-    canvas.width = w;
-    canvas.height = h;
+    // 设置 canvas.width/height 会清空并重建 backing store；只在尺寸真正变化时做。
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      stats.canvasResizes += 1;
+    }
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = model.fill || '#efede8';
     ctx.fillRect(0, 0, w, h);
@@ -297,15 +304,26 @@
     }
 
     const overlay = stage.querySelector('.stage__overlay');
-    overlay.innerHTML = '';
-    const box = el('div', 'stage__box');
-    if (model.message.mode === 'middle') box.classList.add('is-middle');
-    if (!model.message.boxVisible) box.classList.add('is-bare');
-    if (model.message.textVisible) {
-      box.innerHTML = messageHtml(model.message);
-      overlay.appendChild(box);
+    const messageSig = JSON.stringify(model.message || null);
+    if (stage.__messageSig !== messageSig) {
+      stage.__messageSig = messageSig;
+      stats.overlayRebuilds += 1;
+      overlay.innerHTML = '';
+      const box = el('div', 'stage__box');
+      if (model.message.mode === 'middle') box.classList.add('is-middle');
+      if (!model.message.boxVisible) box.classList.add('is-bare');
+      if (model.message.textVisible) {
+        box.innerHTML = messageHtml(model.message);
+        overlay.appendChild(box);
+      }
     }
   }
 
-  root.STAGE_RENDERER = { create, render, prepare };
+  function resetStats() {
+    stats.renders = 0;
+    stats.canvasResizes = 0;
+    stats.overlayRebuilds = 0;
+  }
+
+  root.STAGE_RENDERER = { create, render, prepare, stats, resetStats };
 })(window);

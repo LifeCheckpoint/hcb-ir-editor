@@ -45,6 +45,8 @@ try {
   check('back-out overshoots', info.easings && info.easings.backOut > 1, info);
   check('bs_move interpolates', info.end && info.end.t > 0 && Number(info.end.x) > 0 && Number(info.end.x) < 120, info);
   check('v3d interpolates camera', info.v3d && info.v3d.t > 0 && info.v3d.camera.z > 0 && info.v3d.camera.z < 600, info);
+  check('canvas resized once per stage', info.stats && info.stats.canvasResizes <= 2, info);
+  check('message DOM not rebuilt every frame', info.stats && info.stats.overlayRebuilds < info.stats.renders, info);
   console.log('all M2 preview checks passed');
 } catch (err) {
   console.error('M2 preview check failed:', String(err && err.message || err));

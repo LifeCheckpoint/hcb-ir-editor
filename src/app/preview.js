@@ -89,7 +89,6 @@ const sfxUrls = new Map();
 const sfxAudios = [];
 let voiceAudio = null;
 let voiceToken = 0;
-let voiceKey = '';
 let lastSfxBlock = '';
 
 function audioEntry(kind, no) {
@@ -136,7 +135,6 @@ function playSfx(kind, no) {
 
 function stopVoice() {
   voiceToken += 1;
-  voiceKey = '';
   if (voiceAudio) {
     try {
       voiceAudio.pause();
@@ -151,25 +149,17 @@ function playVoice(no) {
   stopVoice();
   const hit = audioEntry('voice', no);
   if (!hit) return;
-  const key = (hit.entry.path || '') + ':' + hit.entry.offset + ':' + hit.entry.size;
   const token = voiceToken;
-  voiceKey = key;
   audioUrl(hit.entry).then((url) => {
     if (token !== voiceToken || !url) return;
     const audio = new Audio(url);
     audio.volume = 0.9;
     voiceAudio = audio;
     audio.addEventListener('ended', () => {
-      if (voiceAudio === audio) {
-        voiceAudio = null;
-        voiceKey = '';
-      }
+      if (voiceAudio === audio) voiceAudio = null;
     }, { once: true });
     audio.play().catch(() => {
-      if (voiceAudio === audio) {
-        voiceAudio = null;
-        voiceKey = '';
-      }
+      if (voiceAudio === audio) voiceAudio = null;
     });
   });
 }
@@ -583,42 +573,33 @@ function renderPreview(opts) {
   previewPending.innerHTML = '';
   let card = null;
   let ready = Promise.resolve();
-  if (window.STAGE_RENDERER && typeof stageLayers === 'function') {
-    const body = previewEl && previewEl.querySelector('.preview__body');
-    const playable = window.STAGE_ANIMATOR && typeof window.STAGE_ANIMATOR.play === 'function';
-    const prev = typeof previousBlock === 'function' ? previousBlock(hit.block.id) : null;
-    const animated = playable && prev && window.STAGE_ANIMATOR.durationOf(hit.block) > 0;
-    if (animated) {
-      // 1→3 的规则：先瞬间显示 2 的状态，再只播放 2→3。
-      const startState = stageState(prev.scene, prev.block);
-      const startModel = stageLayers(prev.scene, prev.block, startState);
-      if (body) body.style.aspectRatio = startModel.width + ' / ' + startModel.height;
-      card = window.STAGE_RENDERER.create(startModel);
-      previewStage.replaceChildren(card);
-      syncBgm(st.bgm);
-      ready = window.STAGE_RENDERER.render(card, startModel)
-        .then(() => {
-          if (token !== previewRenderToken) return null;
-          return window.STAGE_ANIMATOR.play(card, hit.scene, hit.block, {
-            token: () => token === previewRenderToken,
-          });
+  const body = previewEl && previewEl.querySelector('.preview__body');
+  const playable = window.STAGE_ANIMATOR && typeof window.STAGE_ANIMATOR.play === 'function';
+  const prev = typeof previousBlock === 'function' ? previousBlock(hit.block.id) : null;
+  const animated = playable && prev && window.STAGE_ANIMATOR.durationOf(hit.block) > 0;
+  if (animated) {
+    // 1→3 的规则：先瞬间显示 2 的状态，再只播放 2→3。
+    const startState = stageState(prev.scene, prev.block);
+    const startModel = stageLayers(prev.scene, prev.block, startState);
+    if (body) body.style.aspectRatio = startModel.width + ' / ' + startModel.height;
+    card = window.STAGE_RENDERER.create(startModel);
+    previewStage.replaceChildren(card);
+    syncBgm(st.bgm);
+    ready = window.STAGE_RENDERER.render(card, startModel)
+      .then(() => {
+        if (token !== previewRenderToken) return null;
+        return window.STAGE_ANIMATOR.play(card, hit.scene, hit.block, {
+          token: () => token === previewRenderToken,
         });
-    } else {
-      const model = stageLayers(hit.scene, hit.block, st);
-      if (body) body.style.aspectRatio = model.width + ' / ' + model.height;
-      card = window.STAGE_RENDERER.create(model);
-      previewPending.appendChild(card);
-      ready = playable
-        ? window.STAGE_ANIMATOR.play(card, hit.scene, hit.block, { token: () => token === previewRenderToken })
-        : window.STAGE_RENDERER.render(card, model);
-    }
+      });
   } else {
-    card = stageCard(hit.scene, hit.block, st);
+    const model = stageLayers(hit.scene, hit.block, st);
+    if (body) body.style.aspectRatio = model.width + ' / ' + model.height;
+    card = window.STAGE_RENDERER.create(model);
     previewPending.appendChild(card);
-    const jobs = [];
-    if (typeof hydrateSpriteImages === 'function') jobs.push(hydrateSpriteImages(previewPending));
-    if (typeof hydrateSpriteCanvases === 'function') jobs.push(hydrateSpriteCanvases(previewPending));
-    ready = Promise.all(jobs);
+    ready = playable
+      ? window.STAGE_ANIMATOR.play(card, hit.scene, hit.block, { token: () => token === previewRenderToken })
+      : window.STAGE_RENDERER.render(card, model);
   }
   ready
     .then(() => {

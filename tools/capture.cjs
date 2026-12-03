@@ -1613,6 +1613,7 @@ app.whenReady().then(async () => {
         await wait(900);
         const move = [...document.querySelectorAll('.block[data-type="bs_move"]')].pop();
         if (!move) return { error: 'no bs_move block' };
+        if (window.STAGE_RENDERER && window.STAGE_RENDERER.resetStats) window.STAGE_RENDERER.resetStats();
         move.click();
         await wait(30);
         const moveHit = window.currentBlock ? window.currentBlock() : null;
@@ -1641,6 +1642,7 @@ app.whenReady().then(async () => {
           mid: mid ? { t: mid.t, x: mid.state.sprites['3'] && mid.state.sprites['3'].x, camera: mid.state.camera } : null,
           end: end ? { t: end.t, x: end.state.sprites['3'] && end.state.sprites['3'].x, camera: end.state.camera } : null,
           v3d: v3dEnd,
+          stats: window.STAGE_RENDERER && window.STAGE_RENDERER.stats,
         };
       } catch (err) { return { error: String(err && err.message || err), stack: err && err.stack }; }
     })()`);
