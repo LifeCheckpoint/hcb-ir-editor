@@ -160,13 +160,17 @@
       y: layer.y,
       zoom: layer.zoom,
       alpha: layer.alpha,
+      entryPath: layer.entry && layer.entry.path,
+      entryOffset: layer.entry && layer.entry.offset,
     };
   }
 
   function previousLayer(frame, layer) {
     if (!frame || !frame.layers) return null;
     if (layer.kind === 'sprite') return frame.layers.find((p) => p.kind === 'sprite' && p.key === layer.key);
-    return frame.layers.find((p) => p.kind === layer.kind);
+    return frame.layers.find((p) => p.kind === layer.kind &&
+      p.entryPath === (layer.entry && layer.entry.path) &&
+      p.entryOffset === (layer.entry && layer.entry.offset));
   }
 
   /* Draw a short directional trail from the previous preview frame. This is
@@ -326,7 +330,7 @@
         if (bg) {
           motionGhosts(layer, previousLayer(prevFrame, layer), blurStrength)
             .forEach((ghost) => drawBackgroundLayer(ctx, model, bg, ghost, ghost.__weight * 255));
-          drawBackground(ctx, model, bg);
+          drawBackgroundLayer(ctx, model, bg, layer, layer.alpha);
         } else placeholder(ctx, 0, 0, w, h, '背景缺失');
       } else if (layer.kind === 'bg-blur') {
         const blur = await entryImage(layer.entry, w);

@@ -61,6 +61,7 @@
     /* A bs block can introduce a sprite; give it a short appear window so the
        alpha ramp is visible instead of popping in at full opacity. */
     if (block.type === 'bs') return 300;
+    if (block.type === 'bg') return 400;
     if (block.type === 'bs_fade' || block.type === 'bsfade') return 300;
     if (block.type === 'white' || block.type === 'black') return 400;
     if (block.type === 'shake') return 300;
@@ -82,6 +83,13 @@
     });
   }
 
+  function spriteVisualKey(s) {
+    const entry = s.entry || {};
+    const sheet = s.sheet || {};
+    const sheetEntry = sheet.entry || {};
+    return [entry.path, entry.offset, sheetEntry.path, sheetEntry.offset, s.face, s.w, s.h].join('|');
+  }
+
   function interpolateState(start, end, block, t) {
     const fade = block && (block.type === 'bs_fade' || block.type === 'bsfade');
     const screenFade = block && (block.type === 'white' || block.type === 'black');
@@ -92,6 +100,11 @@
       return state;
     }
     const state = cloneState(end);
+    if (block && block.type === 'bg' && start.bg != null && String(start.bg) !== String(end.bg)) {
+      state.bgFrom = start.bg;
+      state.bgFromDiff = start.bgDiff;
+      state.bgFade = t;
+    }
     state.camera.x = lerp(num(start.camera.x, 0), num(end.camera.x, 0), t);
     state.camera.y = lerp(num(start.camera.y, 0), num(end.camera.y, 0), t);
     state.camera.z = lerp(num(start.camera.z, 0), num(end.camera.z, 0), t);
@@ -101,6 +114,7 @@
 
     const keys = new Set([...Object.keys(start.sprites || {}), ...Object.keys(end.sprites || {})]);
     const sprites = {};
+    const crossfadeOld = new Map();
     keys.forEach((key) => {
       const a = start.sprites[key];
       const b = end.sprites[key];
@@ -109,8 +123,25 @@
         s.x = lerp(num(a.x, 0), num(b.x, 0), t);
         s.y = lerp(num(a.y, 0), num(b.y, 0), t);
         s.z = lerp(num(a.z, 1000), num(b.z, 1000), t);
-        s.alpha = lerp(a.alpha == null ? 255 : a.alpha, b.alpha == null ? 255 : b.alpha, t);
         s.tint = b.tint || a.tint || null;
+        if (spriteVisualKey(a) !== spriteVisualKey(b)) {
+          /* Pose/cloth/expression changed: keep the old body underneath and
+             dissolve the new body over it. */
+          const oldKey = '__crossfade_old__' + key;
+          const old = Object.assign({}, s, {
+            entry: a.entry,
+            sheet: a.sheet,
+            face: a.face,
+            w: a.w,
+            h: a.h,
+            alpha: a.alpha == null ? 255 : a.alpha,
+          });
+          sprites[oldKey] = old;
+          crossfadeOld.set(key, oldKey);
+          s.alpha = (b.alpha == null ? 255 : b.alpha) * t;
+        } else {
+          s.alpha = lerp(a.alpha == null ? 255 : a.alpha, b.alpha == null ? 255 : b.alpha, t);
+        }
         sprites[key] = s;
       } else if (b) {
         /* New sprite: fade it in at its final layout instead of showing it
@@ -125,7 +156,17 @@
       }
     });
     state.sprites = sprites;
-    state.spriteOrder = fade ? (start.spriteOrder || []).slice() : (end.spriteOrder || []).slice();
+    const order = (fade ? (start.spriteOrder || []) : (end.spriteOrder || [])).slice();
+    const oldKeys = new Set(crossfadeOld.values());
+    Object.keys(sprites).forEach((key) => {
+      if (!oldKeys.has(key) && !order.includes(key)) order.push(key);
+    });
+    crossfadeOld.forEach((oldKey, key) => {
+      const at = order.indexOf(key);
+      if (at >= 0) order.splice(at, 0, oldKey);
+      else order.push(oldKey);
+    });
+    state.spriteOrder = order;
     state.layerOrder = fade ? (start.layerOrder || []).slice() : (end.layerOrder || []).slice();
     if (block && block.type === 'shake') {
       const width = num(block.data.width, 0) || 12;

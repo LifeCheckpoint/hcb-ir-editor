@@ -425,17 +425,35 @@
     (st.layerOrder || []).forEach((key, index) => sequence.set(key, index));
     const seqOf = (key, fallback) => (sequence.has(key) ? sequence.get(key) : fallback);
     const bgEntry = st.bg != null && window.WIRING ? window.WIRING.bgEntry(st.bg, st.bgDiff) : null;
+    const bgFromEntry = st.bgFrom != null && String(st.bgFrom) !== String(st.bg) && window.WIRING
+      ? window.WIRING.bgEntry(st.bgFrom, st.bgFromDiff)
+      : null;
+    const bgFade = st.bgFade == null ? 1 : Math.max(0, Math.min(1, st.bgFade));
+    if (bgFromEntry) {
+      layers.push({
+        kind: 'bg', order: seqOf('bg', 0) - 0.002, entry: bgFromEntry,
+        scale: bgScale, tx: bgTx, ty: bgTy, zoom: imageZoom, alpha: 255,
+      });
+      const oldBlur = window.WIRING.bgBlurEntry(st.bgFrom, st.bgFromDiff);
+      if (oldBlur && blurVisible) {
+        layers.push({
+          kind: 'bg-blur', order: seqOf('bg', 0) - 0.001, entry: oldBlur,
+          scale: bgScale, tx: bgTx, ty: bgTy, zoom: imageZoom, alpha: blurAlpha,
+        });
+      }
+    }
     if (bgEntry) {
       layers.push({
         kind: 'bg', order: seqOf('bg', 0), entry: bgEntry,
         scale: bgScale, tx: bgTx, ty: bgTy, zoom: imageZoom,
+        alpha: bgFromEntry ? bgFade * 255 : 255,
       });
       const bgBlurEntry = st.bg != null && window.WIRING ? window.WIRING.bgBlurEntry(st.bg, st.bgDiff) : null;
       if (bgBlurEntry && blurVisible) {
         layers.push({
           kind: 'bg-blur', order: seqOf('bg', 0) + 0.001, entry: bgBlurEntry,
           scale: bgScale, tx: bgTx, ty: bgTy, zoom: imageZoom,
-          alpha: blurAlpha,
+          alpha: blurAlpha * (bgFromEntry ? bgFade : 1),
         });
       }
     }
