@@ -1593,6 +1593,8 @@ app.whenReady().then(async () => {
           stageRect: stageRect ? { top: stageRect.top, bottom: stageRect.bottom, left: stageRect.left, right: stageRect.right } : null,
           text: text ? text.textContent : null,
           textColor: text ? getComputedStyle(text).color : null,
+          snow: layers ? window.stageLayers(window.currentBlock().scene, window.currentBlock().block).snow : null,
+          fog: layers ? window.stageLayers(window.currentBlock().scene, window.currentBlock().block).fog : null,
           layers,
         };
       } catch (err) { return { error: String(err && err.message || err), stack: err && err.stack }; }

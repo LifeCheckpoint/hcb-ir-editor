@@ -107,6 +107,16 @@ try {
     check('sprite face text', info.text === '表情', info);
   });
 
+  runCase('particlewhite', '[snow,1]\n[fog]\n[white]\n[dia,白屏]', (info) => {
+    check('white screen', /is-screen-white/.test(info.stageClass || ''), info);
+    check('white clears snow/fog', info.snow == null && info.fog === false, info);
+  });
+
+  runCase('particleblack', '[snow,1]\n[fog]\n[black]\n[dia,黑屏]', (info) => {
+    check('black screen', /is-screen-black/.test(info.stageClass || ''), info);
+    check('black clears snow/fog', info.snow == null && info.fog === false, info);
+  });
+
   console.log('all M1 preview checks passed');
 } catch (err) {
   console.error('M1 preview check failed:', String(err && err.message || err));
