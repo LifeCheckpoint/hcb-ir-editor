@@ -195,7 +195,7 @@
         const b = Number(layer[key]) || 0;
         ghost[key] = a + (b - a) * p;
       });
-      ghost.__weight = (0.18 + strength / 260) * (1 - p * 0.55);
+      ghost.__weight = (0.06 + strength / 500) * (1 - p * 0.55);
       out.push(ghost);
     }
     return out;
@@ -319,6 +319,7 @@
     const motion = model.motion || { x: 0, y: 0, z: 0 };
     const blurStrength = Math.max(0, Math.min(100, Number(model.motionBlur) || 0));
     const prevFrame = model.motionBlurFrom ? { layers: model.motionBlurFrom } : stage.__motionFrame;
+    const ghostFilter = 'blur(' + (0.7 + blurStrength / 70).toFixed(1) + 'px)';
     ctx.save();
     ctx.translate(Number(motion.x) || 0, Number(motion.y) || 0);
 
@@ -328,16 +329,26 @@
       if (layer.kind === 'bg') {
         const bg = await entryImage(layer.entry, w);
         if (bg) {
-          motionGhosts(layer, previousLayer(prevFrame, layer), blurStrength)
-            .forEach((ghost) => drawBackgroundLayer(ctx, model, bg, ghost, ghost.__weight * 255));
+          const ghosts = motionGhosts(layer, previousLayer(prevFrame, layer), blurStrength);
+          if (ghosts.length) {
+            ctx.save();
+            ctx.filter = ghostFilter;
+            ghosts.forEach((ghost) => drawBackgroundLayer(ctx, model, bg, ghost, ghost.__weight * 255));
+            ctx.restore();
+          }
           drawBackgroundLayer(ctx, model, bg, layer, layer.alpha);
         } else placeholder(ctx, 0, 0, w, h, '背景缺失');
       } else if (layer.kind === 'bg-blur') {
         const blur = await entryImage(layer.entry, w);
         if (blur) {
-          motionGhosts(layer, previousLayer(prevFrame, layer), blurStrength)
-            .forEach((ghost) => drawBackgroundLayer(ctx, model, blur, ghost,
+          const ghosts = motionGhosts(layer, previousLayer(prevFrame, layer), blurStrength);
+          if (ghosts.length) {
+            ctx.save();
+            ctx.filter = ghostFilter;
+            ghosts.forEach((ghost) => drawBackgroundLayer(ctx, model, blur, ghost,
               (ghost.alpha == null ? 255 : ghost.alpha) * ghost.__weight));
+            ctx.restore();
+          }
           drawBackgroundLayer(ctx, model, blur, layer, layer.alpha);
         }
       } else if (layer.kind === 'sprite') {
@@ -345,6 +356,7 @@
         if (image) {
           motionGhosts(layer, previousLayer(prevFrame, layer), blurStrength).forEach((ghost) => {
             ctx.save();
+            ctx.filter = ghostFilter;
             ctx.globalAlpha = Math.max(0, Math.min(1,
               (ghost.alpha == null ? 255 : ghost.alpha) / 255 * ghost.__weight));
             ctx.drawImage(tintedImage(image, layer.tint), ghost.left, ghost.top, ghost.width, ghost.height);
@@ -360,8 +372,13 @@
       } else if (layer.kind === 'cg') {
         const cg = await entryImage(layer.entry, w);
         if (cg) {
-          motionGhosts(layer, previousLayer(prevFrame, layer), blurStrength)
-            .forEach((ghost) => drawCg(ctx, ghost, cg, ghost.__weight));
+          const ghosts = motionGhosts(layer, previousLayer(prevFrame, layer), blurStrength);
+          if (ghosts.length) {
+            ctx.save();
+            ctx.filter = ghostFilter;
+            ghosts.forEach((ghost) => drawCg(ctx, ghost, cg, ghost.__weight));
+            ctx.restore();
+          }
           drawCg(ctx, layer, cg);
         } else placeholder(ctx, 0, 0, w, h, 'CG 缺失');
       }

@@ -432,13 +432,13 @@
     if (bgFromEntry) {
       layers.push({
         kind: 'bg', order: seqOf('bg', 0) - 0.002, entry: bgFromEntry,
-        scale: bgScale, tx: bgTx, ty: bgTy, zoom: imageZoom, alpha: 255,
+        scale: bgScale, tx: bgTx, ty: bgTy, zoom: imageZoom, alpha: (1 - bgFade) * 255,
       });
       const oldBlur = window.WIRING.bgBlurEntry(st.bgFrom, st.bgFromDiff);
       if (oldBlur && blurVisible) {
         layers.push({
           kind: 'bg-blur', order: seqOf('bg', 0) - 0.001, entry: oldBlur,
-          scale: bgScale, tx: bgTx, ty: bgTy, zoom: imageZoom, alpha: blurAlpha,
+          scale: bgScale, tx: bgTx, ty: bgTy, zoom: imageZoom, alpha: blurAlpha * (1 - bgFade),
         });
       }
     }

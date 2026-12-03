@@ -134,7 +134,7 @@
             face: a.face,
             w: a.w,
             h: a.h,
-            alpha: a.alpha == null ? 255 : a.alpha,
+            alpha: (a.alpha == null ? 255 : a.alpha) * (1 - t),
           });
           sprites[oldKey] = old;
           crossfadeOld.set(key, oldKey);
