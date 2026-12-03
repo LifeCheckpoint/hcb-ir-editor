@@ -931,11 +931,6 @@
   font-weight: var(--font-weight-medium);
 }
 
-.sheet-preview__count {
-  color: var(--ink-40);
-  font-size: 10.5px;
-}
-
 .sheet-grid {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));

@@ -166,7 +166,6 @@ app.whenReady().then(async () => {
       if (preview) preview.style.display = 'none';
       return {
         cells: document.querySelectorAll('.sheet-grid .sheet-cell').length,
-        count: document.querySelector('.sheet-preview__count')?.textContent || '',
         cols: getComputedStyle(document.querySelector('.sheet-grid') || document.body).gridTemplateColumns,
         layers: [...document.querySelectorAll('.layer-row__name')].map((n) => n.textContent),
       };

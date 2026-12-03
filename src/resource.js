@@ -529,7 +529,7 @@
       const shot = sheet
         ? '<div class="sheet-preview" data-sheet="' +
           esc(JSON.stringify({ path: e.path, offset: e.offset, size: e.size })) +
-          '"><div class="sheet-preview__head"><b>表情网格</b><span class="sheet-preview__count">解包中…</span></div>' +
+          '"><div class="sheet-preview__head"><b>表情网格</b></div>' +
           '<div class="sheet-grid"></div></div>'
         : a.scanned && e.path
           ? '<div class="asset-frame asset-frame--img"><img class="asset-thumb" data-thumb="' + esc(e.path) + '" data-off="' + e.offset + '" data-size="' + e.size + '" alt=""></div>'
@@ -548,8 +548,7 @@
             '<span class="layer-row__dot"></span><span class="layer-row__name">' + label + '</span><span class="layer-row__file">' + esc(target) + '</span></button>';
         })
         .join('');
-      return shot + '<div class="layer-stack">' + layers + '</div>' +
-        '<p class="note-line">身体与表情是两份文件；L / U 是不同分辨率变体，不是上下半身分块。</p>';
+      return shot + '<div class="layer-stack">' + layers + '</div>';
     }
     if (a.kind === 'voice' || a.kind === 'bgm' || a.kind === 'se') {
       const playable = a.scanned && e.path && window.shell && window.shell.loadAudio;
@@ -574,14 +573,10 @@
     if (!card || !window.RES || window.RES.mode() !== 'scan') return;
     const info = JSON.parse(card.dataset.sheet || '{}');
     const grid = card.querySelector('.sheet-grid');
-    const count = card.querySelector('.sheet-preview__count');
     if (!grid || !info.path) return;
     window.RES.sheet({ path: info.path, offset: info.offset, size: info.size }, 2000).then((data) => {
       if (!card.isConnected) return;
-      if (!data || !data.dataUrl) {
-        if (count) count.textContent = '这种格式还没解';
-        return;
-      }
+      if (!data || !data.dataUrl) return;
       const img = new Image();
       img.onload = () => {
         if (!card.isConnected) return;
@@ -608,12 +603,9 @@
           cell.appendChild(label);
           grid.appendChild(cell);
         }
-        if (count) count.textContent = cells + ' 格 · ' + cols + ' 列';
       };
       img.src = data.dataUrl;
-    }).catch(() => {
-      if (card.isConnected && count) count.textContent = '这种格式还没解';
-    });
+    }).catch(() => {});
   }
 
   function hydrateThumbs(root) {

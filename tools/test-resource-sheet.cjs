@@ -36,7 +36,6 @@ try {
   const end = out.lastIndexOf('}');
   const info = JSON.parse(out.slice(start, end + 1));
   check('sheet has 36 cells', info.cells === 36, info);
-  check('sheet count label', /36 格/.test(info.count || ''), info);
   check('resolution variants labelled', info.layers && info.layers.includes('L 分辨率变体') && info.layers.includes('U 分辨率变体'), info);
   console.log('all resource sheet checks passed');
 } catch (err) {
