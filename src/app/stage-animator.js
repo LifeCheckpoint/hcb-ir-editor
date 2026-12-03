@@ -46,6 +46,12 @@
     return (settings && settings.preview && settings.preview.easing) || 'linear';
   }
 
+  function currentMotionBlur() {
+    const settings = root.PROJECT_SETTINGS && root.PROJECT_SETTINGS.get();
+    const n = Number(settings && settings.preview && settings.preview.motionBlur);
+    return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0;
+  }
+
   function durationOf(block) {
     if (!block) return 0;
     const d = block.data || {};
@@ -153,7 +159,18 @@
         const t = ease(easing, raw);
         const state = interpolateState(start, end, block, t);
         root.STAGE_ANIMATOR.current = { t: raw, blockId: block.id, state };
-        await root.STAGE_RENDERER.render(stage, stageLayers(scene, block, state));
+        const model = stageLayers(scene, block, state);
+        /* Do not bake trailing copies into the final resting frame. */
+        const blur = raw >= 1 ? 0 : currentMotionBlur();
+        model.motionBlur = blur;
+        if (blur > 0) {
+          /* Use a fixed shutter window rather than one frame, so the trail is
+             visible even for slow camera moves. */
+          const shutter = Math.max(0, raw - (0.06 + (blur / 100) * 0.18));
+          const shutterState = interpolateState(start, end, block, ease(easing, shutter));
+          model.motionBlurFrom = stageLayers(scene, block, shutterState).layers;
+        }
+        await root.STAGE_RENDERER.render(stage, model);
         if (raw >= 1 || !isCurrent()) resolve();
         else requestAnimationFrame(frame);
       };
@@ -161,5 +178,5 @@
     }));
   }
 
-  root.STAGE_ANIMATOR = { play, durationOf, interpolateState, ease, currentEasing };
+  root.STAGE_ANIMATOR = { play, durationOf, interpolateState, ease, currentEasing, currentMotionBlur };
 })(window);

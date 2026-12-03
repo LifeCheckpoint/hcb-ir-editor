@@ -30,6 +30,7 @@ const PROJECT_SETTINGS_DEFAULT = {
   },
   preview: {
     easing: 'linear',
+    motionBlur: 40,
   },
 };
 
@@ -113,6 +114,7 @@ function normalizeProjectSettings(raw) {
     },
     preview: {
       easing: settingsEnum(src.preview && src.preview.easing, EASING_VALUES, D.preview.easing),
+      motionBlur: settingsInt(src.preview && src.preview.motionBlur, 0, 100, D.preview.motionBlur),
     },
   };
 }
@@ -456,6 +458,9 @@ function openProjectSettingsDialog() {
         ['bounce', '弹跳'],
       ])
     )
+  );
+  previewGroup.appendChild(
+    row('运动模糊', field('preview.motionBlur', settings.preview.motionBlur, { min: 0, max: 100, step: 1, unit: '%' }))
   );
 
   const error = el('div', 'project-settings__error');

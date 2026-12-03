@@ -145,7 +145,59 @@
     drawBackgroundLayer(ctx, model, image, model.layers.find((x) => x.kind === 'bg'), null);
   }
 
-  function drawCg(ctx, layer, image) {
+  function snapshotLayer(layer) {
+    return {
+      kind: layer.kind,
+      key: layer.key,
+      left: layer.left,
+      top: layer.top,
+      width: layer.width,
+      height: layer.height,
+      scale: layer.scale,
+      tx: layer.tx,
+      ty: layer.ty,
+      x: layer.x,
+      y: layer.y,
+      zoom: layer.zoom,
+      alpha: layer.alpha,
+    };
+  }
+
+  function previousLayer(frame, layer) {
+    if (!frame || !frame.layers) return null;
+    if (layer.kind === 'sprite') return frame.layers.find((p) => p.kind === 'sprite' && p.key === layer.key);
+    return frame.layers.find((p) => p.kind === layer.kind);
+  }
+
+  /* Draw a short directional trail from the previous preview frame. This is
+     enough to read fast sprite/V3D moves without running a full postprocess. */
+  function motionGhosts(layer, prev, strength) {
+    if (!prev || strength <= 0) return [];
+    const count = Math.min(6, 2 + Math.round(strength / 16));
+    const fields = layer.kind === 'sprite'
+      ? ['left', 'top', 'width', 'height']
+      : layer.kind === 'cg'
+        ? ['x', 'y', 'zoom']
+        : ['scale', 'tx', 'ty'];
+    const eps = fields.includes('scale') || fields.includes('zoom') ? 0.002 : 0.4;
+    const moved = fields.some((key) => Math.abs((Number(layer[key]) || 0) - (Number(prev[key]) || 0)) > eps);
+    if (!moved) return [];
+    const out = [];
+    for (let i = count; i >= 1; i -= 1) {
+      const p = i / (count + 1);
+      const ghost = Object.assign({}, layer);
+      fields.forEach((key) => {
+        const a = Number(prev[key]) || 0;
+        const b = Number(layer[key]) || 0;
+        ghost[key] = a + (b - a) * p;
+      });
+      ghost.__weight = (0.18 + strength / 260) * (1 - p * 0.55);
+      out.push(ghost);
+    }
+    return out;
+  }
+
+  function drawCg(ctx, layer, image, alpha) {
     if (!image) return;
     const w = modelWidth(ctx);
     const h = modelHeight(ctx);
@@ -155,7 +207,10 @@
     const scale = fit * (layer.zoom || 1) * (layer.camDepth ? 2000 / layer.camDepth : 1);
     const dw = iw * scale;
     const dh = ih * scale;
+    ctx.save();
+    if (alpha != null) ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
     ctx.drawImage(image, (w - dw) / 2 + (layer.x || 0), (h - dh) / 2 + (layer.y || 0), dw, dh);
+    ctx.restore();
   }
 
   function modelWidth(ctx) {
@@ -258,6 +313,8 @@
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     const motion = model.motion || { x: 0, y: 0, z: 0 };
+    const blurStrength = Math.max(0, Math.min(100, Number(model.motionBlur) || 0));
+    const prevFrame = model.motionBlurFrom ? { layers: model.motionBlurFrom } : stage.__motionFrame;
     ctx.save();
     ctx.translate(Number(motion.x) || 0, Number(motion.y) || 0);
 
@@ -266,14 +323,29 @@
     for (const layer of model.layers) {
       if (layer.kind === 'bg') {
         const bg = await entryImage(layer.entry, w);
-        if (bg) drawBackground(ctx, model, bg);
-        else placeholder(ctx, 0, 0, w, h, '背景缺失');
+        if (bg) {
+          motionGhosts(layer, previousLayer(prevFrame, layer), blurStrength)
+            .forEach((ghost) => drawBackgroundLayer(ctx, model, bg, ghost, ghost.__weight * 255));
+          drawBackground(ctx, model, bg);
+        } else placeholder(ctx, 0, 0, w, h, '背景缺失');
       } else if (layer.kind === 'bg-blur') {
         const blur = await entryImage(layer.entry, w);
-        if (blur) drawBackgroundLayer(ctx, model, blur, layer, layer.alpha);
+        if (blur) {
+          motionGhosts(layer, previousLayer(prevFrame, layer), blurStrength)
+            .forEach((ghost) => drawBackgroundLayer(ctx, model, blur, ghost,
+              (ghost.alpha == null ? 255 : ghost.alpha) * ghost.__weight));
+          drawBackgroundLayer(ctx, model, blur, layer, layer.alpha);
+        }
       } else if (layer.kind === 'sprite') {
         const image = await spriteImage(layer);
         if (image) {
+          motionGhosts(layer, previousLayer(prevFrame, layer), blurStrength).forEach((ghost) => {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, Math.min(1,
+              (ghost.alpha == null ? 255 : ghost.alpha) / 255 * ghost.__weight));
+            ctx.drawImage(tintedImage(image, layer.tint), ghost.left, ghost.top, ghost.width, ghost.height);
+            ctx.restore();
+          });
           ctx.save();
           ctx.globalAlpha = Math.max(0, Math.min(1, (layer.alpha == null ? 255 : layer.alpha) / 255));
           ctx.drawImage(tintedImage(image, layer.tint), layer.left, layer.top, layer.width, layer.height);
@@ -283,11 +355,15 @@
         }
       } else if (layer.kind === 'cg') {
         const cg = await entryImage(layer.entry, w);
-        if (cg) drawCg(ctx, layer, cg);
-        else placeholder(ctx, 0, 0, w, h, 'CG 缺失');
+        if (cg) {
+          motionGhosts(layer, previousLayer(prevFrame, layer), blurStrength)
+            .forEach((ghost) => drawCg(ctx, ghost, cg, ghost.__weight));
+          drawCg(ctx, layer, cg);
+        } else placeholder(ctx, 0, 0, w, h, 'CG 缺失');
       }
     }
     ctx.restore();
+    stage.__motionFrame = { layers: model.layers.map(snapshotLayer) };
     if (model.cgRequested) placeholder(ctx, 0, 0, w, h, 'CG 缺失');
     drawSnow(ctx, model);
 
