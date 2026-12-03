@@ -154,7 +154,8 @@ app.whenReady().then(async () => {
       if (!block) return { error: '找不到块或场景：' + ${JSON.stringify(target || '')} };
       const scene = hit.scene;
       const st = stageState(scene, block, { bulk: true });
-      const card = stageCard(scene, block, st);
+      const model = stageLayers(scene, block, st);
+      const card = window.STAGE_RENDERER.create(model);
       const appEl = document.querySelector('.app');
       if (appEl) appEl.remove();
       document.body.innerHTML = '';
@@ -166,11 +167,8 @@ app.whenReady().then(async () => {
       card.style.width = '100%';
       card.style.height = '100%';
       card.style.aspectRatio = 'auto';
-      card.style.border = '0';
-      card.style.borderRadius = '0';
       host.appendChild(card);
-      if (typeof hydrateSpriteImages === 'function') await hydrateSpriteImages(host);
-      if (typeof hydrateSpriteCanvases === 'function') await hydrateSpriteCanvases(host);
+      await window.STAGE_RENDERER.render(card, model);
       await new Promise((r) => setTimeout(r, 300));
       return {
         ok: true,

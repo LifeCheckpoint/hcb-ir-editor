@@ -76,7 +76,9 @@ async function render(opts) {
     }
     if (!block) return { error: '找不到块或场景：' + ${JSON.stringify(opts.blockId || opts.sceneId || opts.asset || '')} };
     const scene = hit.scene;
-    const card = stageCard(scene, block, stageState(scene, block, { bulk: true }));
+    const stage = stageState(scene, block, { bulk: true });
+    const model = stageLayers(scene, block, stage);
+    const card = window.STAGE_RENDERER.create(model);
     const appEl = document.querySelector('.app');
     if (appEl) appEl.remove();
     document.body.innerHTML = '';
@@ -87,8 +89,7 @@ async function render(opts) {
     document.body.appendChild(host);
     card.style.cssText += ';width:100%;height:100%;aspect-ratio:auto;border:0;border-radius:0';
     host.appendChild(card);
-    if (typeof hydrateSpriteImages === 'function') await hydrateSpriteImages(host);
-    if (typeof hydrateSpriteCanvases === 'function') await hydrateSpriteCanvases(host);
+    await window.STAGE_RENDERER.render(card, model);
     await wait(300);
     return {
       ok: true,

@@ -4,6 +4,7 @@
 
 - 删除旧的 DOM 舞台回退 `stageCard()`。
 - 预览固定走 `StageModel → Canvas` 一条路径；不再保留两套渲染器。
+- Agent CLI 的 `render` 也改走同一个 Canvas 渲染器，不再依赖 `stageCard` / DOM 图片水合。
 - 删除预览侧对 `hydrateSpriteImages()` / `hydrateSpriteCanvases()` 的回退调用。
   Inspector 仍独立使用这批函数，不受影响。
 - 删除未使用的 `voiceKey` 状态。
