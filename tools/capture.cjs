@@ -1486,6 +1486,11 @@ app.whenReady().then(async () => {
             text: text ? text.textContent : null,
             animation: message ? getComputedStyle(message).animationName : null,
             duration: message ? getComputedStyle(message).animationDuration : null,
+            animations: message && message.getAnimations ? message.getAnimations().map((a) => ({
+              name: a.animationName,
+              currentTime: a.currentTime,
+              playState: a.playState,
+            })) : null,
           };
         };
         dia[0].click();
