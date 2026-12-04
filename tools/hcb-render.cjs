@@ -3,7 +3,7 @@
 /*
  * 隐藏 Electron 渲染器：给 bin/hcb.cjs render 用。
  * 不启动用户可见窗口，不依赖主窗口状态；只加载编辑器本身，注入项目，
- * 把指定块按 1600x900 舞台渲染成 PNG。
+ * 把指定块按项目舞台（本作 1280x720）渲染，再按 --width 输出 PNG。
  */
 
 const { app, BrowserWindow, ipcMain } = require('electron');

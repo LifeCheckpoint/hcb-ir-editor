@@ -6,15 +6,20 @@
 'use strict';
 
 const PROJECT_SETTINGS_DEFAULT = {
+  // FVP 的 game_mode 8 是 1280×720；这一作的 HCB 头也是 8。
+  // 舞台按游戏的设计分辨率建模，预览再由 CSS 放大到浮窗宽度，
+  // 否则会把 1600×900 当成虚拟坐标系，整幅画面被缩放约 1.25 倍。
   stage: {
-    width: 1600,
-    height: 900,
+    width: 1280,
+    height: 720,
     bottom: 0,
-    anchors: { l: 465, m: 800, r: 1135 },
+    // pos 的 l/m/r 是舞台中心 ±335，不是按 1600 宽度缩放出来的 ±335。
+    anchors: { l: 305, m: 640, r: 975 },
   },
   depth: {
     sprite: 1000,
     background: 2000,
+    backgroundFactor: 2050,
     cg: 2000,
   },
   image: {
@@ -73,15 +78,25 @@ function normalizeProjectSettings(raw) {
   const anchorsSrc = stageSrc.anchors && typeof stageSrc.anchors === 'object' ? stageSrc.anchors : {};
   const depthSrc = src.depth && typeof src.depth === 'object' ? src.depth : {};
   const spriteSrc = src.sprite && typeof src.sprite === 'object' ? src.sprite : {};
-  // 上一版把游戏窗口尺寸 1280x720 误当成了虚拟舞台；实机 base 的虚拟画面是 1600x900。
-  // 只迁移“旧默认值”项目，用户手改过其它尺寸/缩放时保持原样。
-  const legacyPreview =
+  // 0.6.0 之前有一版把 FVP 的 1280×720 设计分辨率误改成了 1600×900。
+  // 只迁移“旧默认值”项目；用户手改过尺寸、锚点或深度时保持原样。
+  const old1600Default =
+    width === 1600 &&
+    height === 900 &&
+    Number(anchorsSrc.l) === 465 &&
+    Number(anchorsSrc.m) === 800 &&
+    Number(anchorsSrc.r) === 1135 &&
+    Number(src.image && src.image.zoom) === 100 &&
+    Number(depthSrc.background) === 2000 &&
+    Number(depthSrc.cg) === 2000 &&
+    (spriteSrc.anchorY == null || Number(spriteSrc.anchorY) === 21);
+  const old1280Default =
     width === 1280 &&
     height === 720 &&
     ((src.image && Number(src.image.zoom) === 125) ||
       (spriteSrc.anchorY != null && Number(spriteSrc.anchorY) === 47.6));
-  const stageWidth = legacyPreview ? D.stage.width : width;
-  const stageHeight = legacyPreview ? D.stage.height : height;
+  const stageWidth = old1600Default ? D.stage.width : width;
+  const stageHeight = old1600Default ? D.stage.height : height;
   const legacyDepth =
     Number(depthSrc.background) === 1000 && Number(depthSrc.cg) === 1000;
   return {
@@ -89,7 +104,7 @@ function normalizeProjectSettings(raw) {
       width: stageWidth,
       height: stageHeight,
       bottom: settingsInt(stageSrc.bottom, 0, stageHeight, D.stage.bottom),
-      anchors: legacyPreview
+      anchors: old1600Default
         ? { ...D.stage.anchors }
         : {
             l: settingsInt(anchorsSrc.l, 0, stageWidth, D.stage.anchors.l),
@@ -100,18 +115,27 @@ function normalizeProjectSettings(raw) {
     depth: {
       sprite: settingsInt(depthSrc.sprite, 100, 10000, D.depth.sprite),
       background: legacyDepth ? D.depth.background : settingsInt(depthSrc.background, 100, 10000, D.depth.background),
+      backgroundFactor: settingsInt(depthSrc.backgroundFactor, 100, 10000, D.depth.backgroundFactor),
       cg: legacyDepth ? D.depth.cg : settingsInt(depthSrc.cg, 100, 10000, D.depth.cg),
     },
     image: {
-      zoom: legacyPreview ? D.image.zoom : settingsNum(src.image && src.image.zoom, 50, 200, D.image.zoom),
+      zoom: old1600Default || old1280Default
+        ? D.image.zoom
+        : settingsNum(src.image && src.image.zoom, 50, 200, D.image.zoom),
     },
     sprite: {
       height: settingsNum(spriteSrc.height, 10, 200, D.sprite.height),
       maxWidth: settingsNum(spriteSrc.maxWidth, 5, 100, D.sprite.maxWidth),
       focal: settingsNum(spriteSrc.focal, 100, 10000, D.sprite.focal),
-      anchorY: legacyPreview ? D.sprite.anchorY : settingsNum(spriteSrc.anchorY, 0, 100, D.sprite.anchorY),
-      pivotX: legacyPreview ? D.sprite.pivotX : settingsNum(spriteSrc.pivotX, 0, 100, D.sprite.pivotX),
-      pivotY: legacyPreview ? D.sprite.pivotY : settingsNum(spriteSrc.pivotY, 0, 100, D.sprite.pivotY),
+      anchorY: old1280Default || old1600Default
+        ? D.sprite.anchorY
+        : settingsNum(spriteSrc.anchorY, 0, 100, D.sprite.anchorY),
+      pivotX: old1280Default || old1600Default
+        ? D.sprite.pivotX
+        : settingsNum(spriteSrc.pivotX, 0, 100, D.sprite.pivotX),
+      pivotY: old1280Default || old1600Default
+        ? D.sprite.pivotY
+        : settingsNum(spriteSrc.pivotY, 0, 100, D.sprite.pivotY),
     },
     preview: {
       easing: settingsEnum(src.preview && src.preview.easing, EASING_VALUES, D.preview.easing),
@@ -425,6 +449,9 @@ function openProjectSettingsDialog() {
   const depthGroup = group('深度', 'visual');
   depthGroup.appendChild(row('立绘默认 z', field('depth.sprite', settings.depth.sprite, { min: 100, max: 10000 })));
   depthGroup.appendChild(row('背景 z', field('depth.background', settings.depth.background, { min: 100, max: 10000 })));
+  depthGroup.appendChild(
+    row('背景投影系数', field('depth.backgroundFactor', settings.depth.backgroundFactor, { min: 100, max: 10000 }))
+  );
   depthGroup.appendChild(row('CG z', field('depth.cg', settings.depth.cg, { min: 100, max: 10000 })));
   depthGroup.appendChild(row('背景缩放', field('image.zoom', settings.image.zoom, { min: 50, max: 200, step: 0.1, unit: '%' })));
 
@@ -518,6 +545,7 @@ function openProjectSettingsDialog() {
     inputs['stage.r'].value = settingsValue.stage.anchors.r;
     inputs['depth.sprite'].value = settingsValue.depth.sprite;
     inputs['depth.background'].value = settingsValue.depth.background;
+    inputs['depth.backgroundFactor'].value = settingsValue.depth.backgroundFactor;
     inputs['depth.cg'].value = settingsValue.depth.cg;
     inputs['image.zoom'].value = settingsValue.image.zoom;
     inputs['sprite.height'].value = settingsValue.sprite.height;
@@ -543,6 +571,7 @@ function openProjectSettingsDialog() {
     const right = readNumber('stage.r', '右锚点', 0, width, true);
     const spriteZ = readNumber('depth.sprite', '立绘 z', 100, 10000, true);
     const backgroundZ = readNumber('depth.background', '背景 z', 100, 10000, true);
+    const backgroundFactor = readNumber('depth.backgroundFactor', '背景投影系数', 100, 10000, true);
     const cgZ = readNumber('depth.cg', 'CG z', 100, 10000, true);
     const imageZoom = readNumber('image.zoom', '背景缩放', 50, 200, false);
     const spriteHeight = readNumber('sprite.height', '立绘高度', 10, 200, false);
@@ -561,6 +590,7 @@ function openProjectSettingsDialog() {
       right == null ||
       spriteZ == null ||
       backgroundZ == null ||
+      backgroundFactor == null ||
       cgZ == null ||
       imageZoom == null ||
       spriteHeight == null ||
@@ -576,7 +606,7 @@ function openProjectSettingsDialog() {
     }
     const next = normalizeProjectSettings({
       stage: { width, height, bottom, anchors: { l: left, m: middle, r: right } },
-      depth: { sprite: spriteZ, background: backgroundZ, cg: cgZ },
+      depth: { sprite: spriteZ, background: backgroundZ, backgroundFactor, cg: cgZ },
       image: { zoom: imageZoom },
       sprite: {
         height: spriteHeight,

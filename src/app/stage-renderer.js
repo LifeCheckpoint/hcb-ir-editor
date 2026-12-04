@@ -133,11 +133,16 @@
     const w = model.width;
     const h = model.height;
     if (!layer || !image) return;
+    // 背景图不一定等于舞台尺寸：这一作的背景是 1600×900，
+    // 而游戏设计分辨率是 1280×720。按图的原生像素画，再让 V3D 缩放裁切，
+    // 不能把背景强行拉伸到舞台大小。
+    const iw = (layer.entry && layer.entry.w) || image.naturalWidth || image.width || w;
+    const ih = (layer.entry && layer.entry.h) || image.naturalHeight || image.height || h;
     ctx.save();
     if (alpha != null) ctx.globalAlpha = Math.max(0, Math.min(1, alpha / 255));
     ctx.translate(w / 2 + layer.tx, h / 2 + layer.ty);
     ctx.scale(layer.scale, layer.scale);
-    ctx.drawImage(image, -w / 2, -h / 2, w, h);
+    ctx.drawImage(image, -iw / 2, -ih / 2, iw, ih);
     ctx.restore();
   }
 

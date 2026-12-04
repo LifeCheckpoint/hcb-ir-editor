@@ -393,8 +393,8 @@
     const conf = window.PROJECT_SETTINGS
       ? window.PROJECT_SETTINGS.get()
       : {
-          stage: { width: 1600, height: 900, bottom: 0, anchors: { l: 465, m: 800, r: 1135 } },
-          depth: { sprite: 1000, background: 2000, cg: 2000 },
+          stage: { width: 1280, height: 720, bottom: 0, anchors: { l: 305, m: 640, r: 975 } },
+          depth: { sprite: 1000, background: 2000, backgroundFactor: 2050, cg: 2000 },
           image: { zoom: 100 },
           sprite: { height: 76, maxWidth: 36, focal: 1000 },
         };
@@ -450,14 +450,16 @@
       m: conf.stage.anchors.m / SW,
       r: conf.stage.anchors.r / SW,
     };
-    const bgFactor = Number(conf.depth.background) || 2000;
-    const camDepth = Math.max(1, bgFactor - (Number(cam.z) || 0));
+    // 背景是一个全屏 tile：z 和 factor 不是同一个数。RFVP 的
+    // build_draw_model 用 scale = factor / (z - cam.z)，
+    // 相机平移是 scale * 1000 * cam / factor，也就是 1000 * cam / (z - cam.z)。
+    const bgZ = Number(conf.depth.background) || 2000;
+    const bgFactor = Number(conf.depth.backgroundFactor) || 2050;
+    const camDepth = Math.max(1, bgZ - (Number(cam.z) || 0));
     const imageZoom = (Number(conf.image && conf.image.zoom) || 100) / 100;
     const bgScale = imageZoom * bgFactor / camDepth;
-    /* V3D camera shift divides by the prim's factor (bgFactor), while the
-       scale divides by depth; using camDepth here over-shifts the BG. */
-    const bgTx = -(1000 * (Number(cam.x) || 0) / bgFactor) * imageZoom;
-    const bgTy = -(1000 * (Number(cam.y) || 0) / bgFactor) * imageZoom;
+    const bgTx = -(1000 * (Number(cam.x) || 0) / camDepth) * imageZoom;
+    const bgTy = -(1000 * (Number(cam.y) || 0) / camDepth) * imageZoom;
     /* The original game fades a pre-blurred BGxxxb prim over the sharp BG:
        alpha = clamp(z - 250, 0, 255), but zero until the difference reaches 150
        (z=400), matching the HCB wrapper's threshold. */

@@ -59,9 +59,24 @@ function check(label, ok, info) {
 }
 
 try {
+  const near = (a, b, eps) => Math.abs(Number(a) - Number(b)) <= eps;
+
   const baseline = runCase('baseline', null, (info) => {
-    check('baseline canvas', info.canvas && info.canvas.width === 1600, info);
+    check('baseline canvas', info.canvas && info.canvas.width === 1280 && info.canvas.height === 720, info);
     check('baseline text', info.text === '静态台词', info);
+    // 舞台是 1280×720 设计分辨率；背景按 1600×900 原生像素、factor 2050 / z 2000 投影。
+    const bg = (info.layers || []).find((x) => x.kind === 'bg');
+    check('baseline bg scale', bg && near(bg.scale, 2050 / 2000, 0.0005), info);
+    const sprite = ((info.layers || []).find((x) => x.kind === 'sprite') || {}).sprite;
+    check(
+      'baseline sprite geometry',
+      !!sprite &&
+        Math.abs(sprite.left - 555.625) <= 0.6 &&
+        Math.abs(sprite.top - 141.875) <= 0.6 &&
+        Math.abs(sprite.width - 706.875) <= 0.6 &&
+        Math.abs(sprite.height - 1366.875) <= 0.6,
+      info
+    );
   });
 
   runCase('whitebox', '[white]\n[msg,boxout]\n[dia,白屏台词]', (info) => {
@@ -79,17 +94,29 @@ try {
 
   runCase('v3d', '[bg,500]\n[v3d,0,0,600]\n[bs,3,1,0,12,1,m,1600,0,0,1]\n[dia,v3d 台词]', (info) => {
     check('v3d text', info.text === 'v3d 台词', info);
-    check('v3d canvas', info.canvas && info.canvas.width === 1600, info);
+    check('v3d canvas', info.canvas && info.canvas.width === 1280, info);
+    const bg = (info.layers || []).find((x) => x.kind === 'bg');
+    check('v3d bg scale', bg && near(bg.scale, 2050 / 1400, 0.0005), info);
+    const sprite = ((info.layers || []).find((x) => x.kind === 'sprite') || {}).sprite;
+    check('v3d sprite scale', !!sprite && Math.abs(sprite.width - 1131) <= 0.6, info);
+  });
+
+  runCase('slots', '[bg,500]\n[bs,14,1,0,12,1,l,1600,-400,-400,1]\n[bs,3,1,0,18,1,r,1800,-350,-50,2]\n[dia,左右站位]', (info) => {
+    const sprites = (info.layers || []).filter((x) => x.kind === 'sprite').map((x) => x.sprite);
+    const left = sprites.find((x) => x.cha === '14');
+    const right = sprites.find((x) => x.cha === '3');
+    check('left slot anchor', left && Math.abs(left.left - -50) <= 0.6, info);
+    check('right slot anchor', right && Math.abs(right.left - 550) <= 0.6, info);
   });
 
   runCase('cg', '[cg,CG01_1]\n[dia,CG 台词]', (info) => {
     check('cg text', info.text === 'CG 台词', info);
-    check('cg canvas', info.canvas && info.canvas.width === 1600, info);
+    check('cg canvas', info.canvas && info.canvas.width === 1280, info);
   });
 
   runCase('missing', '[bg,999]\n[dia,缺失背景]', (info) => {
     check('missing bg keeps text', info.text === '缺失背景', info);
-    check('missing bg canvas', info.canvas && info.canvas.width === 1600, info);
+    check('missing bg canvas', info.canvas && info.canvas.width === 1280, info);
   });
 
   runCase('black', '[black]\n[dia,黑屏台词]', (info) => {
@@ -103,7 +130,7 @@ try {
   });
 
   runCase('spriteface', '[bg,500]\n[bs,14,1,0,29,1,m,1600,-400,-400,1]\n[dia,表情]', (info) => {
-    check('sprite face canvas', info.canvas && info.canvas.width === 1600, info);
+    check('sprite face canvas', info.canvas && info.canvas.width === 1280, info);
     check('sprite face text', info.text === '表情', info);
   });
 
