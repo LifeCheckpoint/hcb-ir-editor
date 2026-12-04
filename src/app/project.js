@@ -256,14 +256,14 @@
   }
 
   async function saveProject(asNew) {
-    if (!window.shell || !window.shell.writeProject) return;
+    if (!window.shell || !window.shell.writeProject) return false;
     let file = projectPath;
     if (asNew || !file) {
       const suggested = projectName() === '未命名项目' ? '未命名项目.hcbproj' : projectName() + '.hcbproj';
       file = await window.shell.pickProjectToSave(suggested);
-      if (!file) return;
+      if (!file) return false;
     }
-    await writeProjectTo(file);
+    return writeProjectTo(file);
   }
 
   function newProject() {
@@ -300,6 +300,7 @@
     apply: applyProject,
     openFrom: readProjectFrom,
     saveTo: writeProjectTo,
+    save: saveProject,
     newProject,
     path: () => projectPath,
     isDirty: () => dirty,

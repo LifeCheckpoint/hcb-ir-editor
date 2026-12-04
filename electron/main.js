@@ -338,6 +338,19 @@ ipcMain.handle('dsl:read', (_e, file) => {
   }
 });
 
+// 渲染进程确认可以关闭后，主进程才真正销毁窗口。
+ipcMain.on('app:close-response', (event, action) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win) return;
+  if (action === 'close') {
+    win.__allowClose = true;
+    win.__closePending = false;
+    win.close();
+    return;
+  }
+  win.__closePending = false;
+});
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1440,
@@ -369,6 +382,25 @@ function createWindow() {
   });
 
   win.loadFile(path.join(__dirname, '..', 'src', 'index.html'));
+
+  win.__allowClose = false;
+  win.__closePending = false;
+  win.on('close', (event) => {
+    if (win.__allowClose) return;
+    if (!win.webContents || win.webContents.isDestroyed() || win.webContents.isLoadingMainFrame()) {
+      win.__allowClose = true;
+      return;
+    }
+    event.preventDefault();
+    if (win.__closePending) return;
+    win.__closePending = true;
+    try {
+      win.webContents.send('app:close-request');
+    } catch (_) {
+      win.__allowClose = true;
+      win.close();
+    }
+  });
 
   // 雏形里没有任何外链跳转需求，一律拦下，避免误开系统浏览器。
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

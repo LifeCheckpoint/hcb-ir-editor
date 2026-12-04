@@ -7,6 +7,12 @@ contextBridge.exposeInMainWorld('shell', {
     electron: process.versions.electron,
     chrome: process.versions.chrome,
   },
+  onCloseRequest: (cb) => {
+    const listener = () => cb();
+    ipcRenderer.on('app:close-request', listener);
+    return () => ipcRenderer.removeListener('app:close-request', listener);
+  },
+  respondClose: (action) => ipcRenderer.send('app:close-response', action),
   pickDirectory: () => ipcRenderer.invoke('res:pick'),
   scanResources: (dir) => ipcRenderer.invoke('res:scan', dir),
   onScanProgress: (cb) => {

@@ -1689,6 +1689,22 @@ app.whenReady().then(async () => {
     })()`);
     console.log(JSON.stringify(info, null, 2));
     console.log('console errors:', errors.length ? errors : 'none');
+  } else if (mode === 'closeconfirm') {
+    await run("window.PROJECT.newProject(); window.PROJECT.markDirty('test')");
+    await wait(250);
+    win.webContents.send('app:close-request');
+    await wait(500);
+    const info = await run(`(() => {
+      const panel = document.querySelector('.close-confirm');
+      return {
+        modal: !!panel,
+        title: panel?.querySelector('.close-confirm__text b')?.textContent || '',
+        buttons: panel ? [...panel.querySelectorAll('.close-confirm__foot button')].map((b) => b.textContent.trim()) : [],
+        dirty: !!(window.PROJECT && window.PROJECT.isDirty()),
+      };
+    })()`);
+    console.log(JSON.stringify(info, null, 2));
+    console.log('console errors:', errors.length ? errors : 'none');
   } else if (mode === 'about') {
     const info = await run(`(async () => {
       try {

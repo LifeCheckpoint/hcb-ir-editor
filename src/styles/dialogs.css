@@ -983,3 +983,85 @@
   font-family: var(--font-mono);
   font-size: 9.5px;
 }
+
+/* 关闭前确认 */
+.close-confirm {
+  width: 460px;
+  max-width: calc(100vw - 48px);
+}
+
+.close-confirm__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.close-confirm__head b {
+  font-size: 14px;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+
+.close-confirm__x {
+  margin-left: auto;
+}
+
+.close-confirm__body {
+  display: flex;
+  gap: 12px;
+  padding: 20px 20px 16px;
+}
+
+.close-confirm__glyph {
+  display: grid;
+  flex: 0 0 36px;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-marker-red) 12%, transparent);
+  color: var(--color-marker-red);
+}
+
+.close-confirm__text {
+  min-width: 0;
+}
+
+.close-confirm__text b {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: var(--font-weight-medium);
+  line-height: 1.5;
+}
+
+.close-confirm__text p {
+  margin: 0;
+  color: var(--ink-62);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.close-confirm__error {
+  margin: 0 20px 12px;
+  padding: 6px 8px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--color-marker-red) 9%, transparent);
+  color: var(--color-marker-red);
+  font-size: 11px;
+}
+
+.close-confirm__foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--color-hairline);
+}
+
+.close-confirm__foot .close-confirm__cancel {
+  margin-left: auto;
+}

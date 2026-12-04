@@ -81,7 +81,7 @@
         { label: '偏好设置…', shortcut: 'Ctrl ,' },
         { label: '键盘快捷键', shortcut: 'Ctrl K', action: () => openShortcutsDialog() },
         { sep: true },
-        { label: '关于 hcb-ir-editor', note: 'v0.6.0', action: () => openAboutDialog() },
+        { label: '关于 hcb-ir-editor', note: 'v0.7.0', action: () => openAboutDialog() },
       ],
     },
   ];
