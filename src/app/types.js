@@ -403,7 +403,7 @@
       },
       warn: (d) => d.no === '',
       code: (d) => [dsl('bgm', d.no)],
-      fields: [{ key: 'no', label: '曲目编号', type: 'number', min: 1, req: true, placeholder: '1–70' }],
+      fields: [{ key: 'no', label: '曲目', type: 'bgmPick', min: 1, req: true, placeholder: '1–70' }],
     },
     bgmstop: {
       label: '停止 BGM',

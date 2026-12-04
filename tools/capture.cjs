@@ -1689,6 +1689,78 @@ app.whenReady().then(async () => {
     })()`);
     console.log(JSON.stringify(info, null, 2));
     console.log('console errors:', errors.length ? errors : 'none');
+  } else if (mode === 'bgmpick') {
+    const info = await run(`(async () => {
+      try {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        window.DSL.importText('[bgm,1]\\n[dia,bgm 测试]', { target: 'new', name: 'bgmpick' });
+        const scan = await window.shell.scanResources(${JSON.stringify(GAME_DIR)});
+        window.RES.setScan(scan);
+        const mapRes = await window.shell.readMapping(${JSON.stringify(MAP_FILE)});
+        window.MAPPING.load(mapRes);
+        window.PROJECT.mappingChanged();
+        await wait(900);
+        const block = document.querySelector('.block[data-type="bgm"]');
+        if (!block) return { error: 'no bgm block' };
+        block.click();
+        await wait(500);
+        const pick = document.querySelector('#inspector .bgm-pick');
+        if (!pick) return { error: 'no bgm picker' };
+        const before = pick.textContent.replace(/\\s+/g, ' ').trim();
+        pick.click();
+        await wait(900);
+        if (${JSON.stringify(process.env.BGM_APPLY === '1')}) {
+          const row = document.querySelector('.bgmk__row[data-no="300"]');
+          if (!row) return { error: 'no row 300' };
+          row.click();
+          document.querySelector('.bgm-panel__ok').click();
+          await wait(500);
+          const hit = listOfBlock(state.blockId);
+          const blockHit = hit && hit.list ? hit.list.find((b) => b.id === state.blockId) : null;
+          return {
+            inspectorHTML: (document.querySelector('#inspector')?.innerHTML || '').slice(0, 400),
+            picked: selectedBlocks().length,
+            blockType: blockHit && blockHit.type,
+            appliedText: document.querySelector('#inspector .bgm-pick')?.textContent.replace(/\\s+/g, ' ').trim() || '',
+            appliedNo: blockHit && blockHit.data ? blockHit.data.no : null,
+            panelClosed: !document.querySelector('.bgm-panel') || document.querySelector('.bgm-panel').hidden,
+          };
+        }
+        const play = document.querySelector('.bgmk__play');
+        if (play) {
+          play.click();
+          await wait(600);
+        }
+        const playing = !!document.querySelector('.bgmk__row.is-playing');
+        const query = document.querySelector('.bgm-panel__query');
+        if (query) {
+          query.value = '300';
+          query.dispatchEvent(new Event('input', { bubbles: true }));
+          await wait(250);
+        }
+        const searchRows = document.querySelectorAll('.bgmk__row').length;
+        if (query) {
+          query.value = '';
+          query.dispatchEvent(new Event('input', { bubbles: true }));
+          await wait(250);
+        }
+        return {
+          before,
+          playing,
+          searchRows,
+          panelOpen: !!document.querySelector('.bgm-panel') && !document.querySelector('.bgm-panel').hidden,
+          rows: [...document.querySelectorAll('.bgmk__row')].map((row) => ({
+            no: row.dataset.no,
+            text: row.textContent.replace(/\\s+/g, ' ').trim(),
+            time: row.querySelector('.bgmk__time')?.textContent || '',
+            selected: row.classList.contains('is-selected'),
+          })),
+          selected: document.querySelector('.bgmk__selected')?.textContent || '',
+        };
+      } catch (err) { return { error: String(err && err.message || err), stack: err && err.stack }; }
+    })()`);
+    console.log(JSON.stringify(info, null, 2));
+    console.log('console errors:', errors.length ? errors : 'none');
   } else if (mode === 'm1') {
     const m1Case = process.env.M1_CASE || 'baseline';
     const scripts = {

@@ -16,6 +16,7 @@
     if (typeof renderPreview === 'function') renderPreview();
     closeSelect(true);
     closeMenu();
+    closeBgmPanel();
     inspector.innerHTML = '';
     const picked = selectedBlocks();
     if (picked.length > 1) {
@@ -158,6 +159,69 @@
         ctl.appendChild(dl);
       }
       ctl.appendChild(inp);
+    } else if (field.type === 'bgmPick') {
+      const tracks = bgmTrackRows();
+      if (!tracks.length) {
+        // 没有映射表/没有接线的曲目时，保留原来的编号输入。
+        const inp = el('input', 'control control--mono');
+        inp.type = 'number';
+        inp.value = value == null ? '' : value;
+        if (field.min != null) inp.min = field.min;
+        if (field.placeholder) inp.placeholder = field.placeholder;
+        inp.addEventListener('input', () => commit(inp.value === '' ? '' : Number(inp.value)));
+        ctl.appendChild(inp);
+      } else {
+        const currentNo = value === '' || value == null ? null : Number(value);
+        const current = tracks.find((t) => t.no === currentNo) || null;
+        const btn = el('button', 'bgm-pick');
+        btn.type = 'button';
+        btn.setAttribute('aria-haspopup', 'dialog');
+        const displayName = current && current.name && current.name !== 'BGM ' + current.no ? current.name : '';
+        const title = current
+          ? 'BGM ' + padNo(current.no) + (displayName ? ' · ' + displayName : '')
+          : currentNo == null
+            ? '选择 BGM'
+            : 'BGM ' + currentNo + ' · 未接线';
+        const sub = current ? (current.file || '') : '从已接线曲目中选择';
+        btn.innerHTML =
+          '<span class="bgm-pick__icon">' + icon('music', 'icon icon--14') + '</span>' +
+          '<span class="bgm-pick__text"><b>' + esc(title) + '</b><em>' + esc(sub) + '</em></span>' +
+          '<span class="bgm-pick__cue">' + (current ? '更换' : '选择') + '</span>';
+        const timeEl = btn.querySelector('.bgm-pick__text');
+        if (current) {
+          bgmDuration(current).then((sec) => {
+            if (!timeEl || !timeEl.isConnected) return;
+            const em = timeEl.querySelector('em');
+            if (em && sec != null) em.textContent = [current.file, fmtBgmTime(sec)].filter(Boolean).join(' · ');
+          });
+        }
+        const box = el('div', 'bgm-box');
+        const panel = el('div', 'bgm-panel');
+        panel.hidden = true;
+        btn.setAttribute('aria-expanded', 'false');
+        btn.addEventListener('click', () => {
+          if (!panel.hidden) {
+            closeBgmPanel();
+            return;
+          }
+          closeBgmPanel();
+          panel.hidden = false;
+          btn.classList.add('is-open');
+          btn.setAttribute('aria-expanded', 'true');
+          buildBgmPanel(panel, {
+            tracks,
+            current: currentNo,
+            onPick: (no) => {
+              commit(no);
+              renderInspector();
+            },
+          });
+        });
+        if (!current && currentNo != null) btn.classList.add('is-missing');
+        box.appendChild(btn);
+        box.appendChild(panel);
+        ctl.appendChild(box);
+      }
     } else if (field.type === 'number') {
       // 导入的脚本里有 nil 这类非数字，用文本框原样显示，不硬塞进 number 控件
       const numeric = value === '' || value == null || typeof value === 'number' || /^-?\d+(\.\d+)?$/.test(String(value));
@@ -922,3 +986,316 @@
     document.addEventListener('keydown', onSpriteKey, true);
   }
 
+
+  /* ------------------------------------------------------------------ *
+   * BGM 选择器：右侧内联列表框，不弹窗，点字段展开/收起
+   * ------------------------------------------------------------------ */
+
+  const bgmSourceCache = new Map();
+  const bgmDurationCache = new Map();
+  let bgmPreviewAudio = null;
+  let bgmPreviewNo = null;
+  let bgmPreviewHost = null;
+  let bgmPreviewToken = 0;
+
+  function padNo(no) {
+    return String(no == null ? '' : no).padStart(3, '0');
+  }
+
+  function fmtBgmTime(seconds) {
+    if (!Number.isFinite(seconds) || seconds < 0) return '--:--';
+    const total = Math.round(seconds);
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') : m + ':' + String(s).padStart(2, '0');
+  }
+
+  function bgmTrackRows() {
+    if (!window.MAPPING || typeof window.MAPPING.has !== 'function' || !window.MAPPING.has()) return [];
+    if (typeof window.MAPPING.audios !== 'function') return [];
+    return window.MAPPING.audios('bgm')
+      .map((row) => ({
+        no: Number(row.no),
+        name: row.name || '',
+        file: row.file || '',
+        entry: typeof audioEntry === 'function' ? audioEntry('bgm', row.no) : null,
+      }))
+      .filter((row) => Number.isFinite(row.no))
+      .sort((a, b) => a.no - b.no);
+  }
+
+  function bgmSourceUrl(entry) {
+    if (!entry) return Promise.resolve(null);
+    const key = (entry.path || '') + ':' + entry.offset + ':' + entry.size;
+    if (bgmSourceCache.has(key)) return bgmSourceCache.get(key);
+    if (!window.shell || !window.shell.loadAudio) return Promise.resolve(null);
+    const p = window.shell
+      .loadAudio({ file: entry.path, off: entry.offset, size: entry.size })
+      .then((res) => {
+        if (!res || !res.bytes) return null;
+        const mime = res.magic === 'RIFF' ? 'audio/wav' : res.magic === 'ID3' ? 'audio/mpeg' : 'audio/ogg';
+        return URL.createObjectURL(new Blob([res.bytes], { type: mime }));
+      })
+      .catch(() => null);
+    bgmSourceCache.set(key, p);
+    return p;
+  }
+
+  function bgmDuration(track) {
+    const key = 'bgm:' + track.no;
+    if (bgmDurationCache.has(key)) return bgmDurationCache.get(key);
+    const p = bgmSourceUrl(track.entry).then(
+      (url) =>
+        new Promise((resolve) => {
+          if (!url) {
+            resolve(null);
+            return;
+          }
+          const audio = new Audio();
+          audio.preload = 'metadata';
+          const done = (value) => {
+            audio.removeAttribute('src');
+            resolve(value);
+          };
+          audio.addEventListener('loadedmetadata', () => done(Number.isFinite(audio.duration) ? audio.duration : null), { once: true });
+          audio.addEventListener('error', () => done(null), { once: true });
+          audio.src = url;
+        })
+    );
+    bgmDurationCache.set(key, p);
+    return p;
+  }
+
+  function syncBgmPreviewButtons() {
+    if (!bgmPreviewHost) return;
+    bgmPreviewHost.querySelectorAll('[data-play]').forEach((btn) => {
+      const on = bgmPreviewNo != null && Number(btn.dataset.play) === bgmPreviewNo && bgmPreviewAudio && !bgmPreviewAudio.paused;
+      btn.innerHTML = icon(on ? 'pause' : 'play', 'icon icon--13');
+      btn.setAttribute('aria-label', on ? '暂停试听' : '试听');
+      const row = btn.closest('.bgmk__row');
+      if (row) row.classList.toggle('is-playing', !!on);
+    });
+  }
+
+  function stopBgmPreview() {
+    bgmPreviewToken += 1;
+    if (bgmPreviewAudio) {
+      try {
+        bgmPreviewAudio.pause();
+        bgmPreviewAudio.src = '';
+      } catch (_) {}
+      bgmPreviewAudio = null;
+    }
+    bgmPreviewNo = null;
+    syncBgmPreviewButtons();
+    bgmPreviewHost = null;
+  }
+
+  function closeBgmPanel() {
+    document.querySelectorAll('.bgm-panel').forEach((panel) => {
+      if (panel.__cleanup) panel.__cleanup();
+      panel.__cleanup = null;
+      panel.hidden = true;
+    });
+    document.querySelectorAll('.bgm-pick.is-open').forEach((btn) => {
+      btn.classList.remove('is-open');
+      btn.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  function buildBgmPanel(panel, opts) {
+    if (panel.__cleanup) panel.__cleanup();
+    const tracks = opts.tracks || [];
+    let selectedNo = opts.current == null ? null : Number(opts.current);
+    let query = '';
+    let durationObserver = null;
+
+    panel.innerHTML =
+      '<div class="bgm-panel__search"><span class="bgm-panel__search-icon">' + icon('search', 'icon icon--13') + '</span>' +
+      '<input class="control bgm-panel__query" type="search" placeholder="搜索曲名、编号或文件名" aria-label="搜索 BGM"></div>' +
+      '<div class="bgm-panel__list" role="listbox" aria-label="BGM 列表"></div>' +
+      '<div class="bgm-panel__foot"><span class="bgmk__selected"></span>' +
+      '<button class="btn-ghost bgm-panel__cancel" type="button">取消</button>' +
+      '<button class="btn-primary bgm-panel__ok" type="button">使用</button></div>';
+
+    const listEl = panel.querySelector('.bgm-panel__list');
+    const queryEl = panel.querySelector('.bgm-panel__query');
+    const selectedEl = panel.querySelector('.bgmk__selected');
+
+    const cleanup = () => {
+      if (durationObserver) durationObserver.disconnect();
+      stopBgmPreview();
+    };
+    panel.__cleanup = cleanup;
+
+    const showDuration = (no) => {
+      const t = tracks.find((x) => x.no === Number(no));
+      if (!t) return;
+      bgmDuration(t).then((sec) => {
+        const cell = panel.querySelector('[data-time="' + t.no + '"]');
+        if (cell && cell.isConnected) cell.textContent = fmtBgmTime(sec);
+      });
+    };
+
+    const syncSelected = () => {
+      const t = tracks.find((x) => x.no === selectedNo);
+      selectedEl.textContent = t ? 'BGM ' + padNo(t.no) + ' · ' + (t.name || t.file || '') : '未选择曲目';
+      panel.querySelector('.bgm-panel__ok').disabled = !t;
+    };
+
+    const selectTrack = (no) => {
+      selectedNo = Number(no);
+      listEl.querySelectorAll('.bgmk__row').forEach((row) => {
+        const on = Number(row.dataset.no) === selectedNo;
+        row.classList.toggle('is-selected', on);
+        row.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      syncSelected();
+    };
+
+    const filtered = () => {
+      const q = query.trim().toLowerCase();
+      if (!q) return tracks;
+      return tracks.filter((t) =>
+        [padNo(t.no), String(t.no), t.name, t.file].some((v) => String(v || '').toLowerCase().includes(q))
+      );
+    };
+
+    const paintList = () => {
+      const rows = filtered();
+      if (!rows.length) {
+        listEl.innerHTML = '<p class="bgmk__empty">没有匹配的曲目</p>';
+        syncSelected();
+        return;
+      }
+      listEl.innerHTML = rows
+        .map((t) => {
+          const on = selectedNo != null && t.no === selectedNo;
+          return (
+            '<div class="bgmk__row' + (on ? ' is-selected' : '') + '" role="option" tabindex="0" data-no="' + t.no + '" aria-selected="' + (on ? 'true' : 'false') + '">' +
+            '<span class="bgmk__no">' + esc(padNo(t.no)) + '</span>' +
+            '<span class="bgmk__main"><b>' + esc(t.name || 'BGM ' + padNo(t.no)) + '</b><em>' + esc(t.file || '') + '</em></span>' +
+            '<span class="bgmk__time" data-time="' + t.no + '">--:--</span>' +
+            '<button class="bgmk__play" type="button" data-play="' + t.no + '" aria-label="试听"' + (t.entry ? '' : ' disabled') + '>' +
+            icon('play', 'icon icon--13') + '</button>' +
+            '</div>'
+          );
+        })
+        .join('');
+      if (durationObserver) durationObserver.disconnect();
+      const rowEls = [...listEl.querySelectorAll('.bgmk__row')];
+      if ('IntersectionObserver' in window) {
+        durationObserver = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (!entry.isIntersecting) return;
+              durationObserver.unobserve(entry.target);
+              showDuration(entry.target.dataset.no);
+            });
+          },
+          { root: listEl, rootMargin: '40px 0px' }
+        );
+        rowEls.forEach((row) => durationObserver.observe(row));
+      } else {
+        rows.forEach((t) => showDuration(t.no));
+      }
+      syncSelected();
+      syncBgmPreviewButtons();
+    };
+
+    const togglePreview = (t) => {
+      if (!t || !t.entry) return;
+      if (bgmPreviewHost && bgmPreviewNo === t.no && bgmPreviewAudio) {
+        if (bgmPreviewAudio.paused) bgmPreviewAudio.play().catch(() => {});
+        else bgmPreviewAudio.pause();
+        window.setTimeout(syncBgmPreviewButtons, 0);
+        return;
+      }
+      stopBgmPreview();
+      bgmPreviewHost = panel;
+      const token = ++bgmPreviewToken;
+      bgmSourceUrl(t.entry).then((url) => {
+        if (!url || token !== bgmPreviewToken || !panel.isConnected || panel.hidden) return;
+        const audio = new Audio(url);
+        bgmPreviewAudio = audio;
+        bgmPreviewNo = t.no;
+        audio.addEventListener('play', syncBgmPreviewButtons);
+        audio.addEventListener('pause', syncBgmPreviewButtons);
+        audio.addEventListener(
+          'ended',
+          () => {
+            if (bgmPreviewAudio === audio) stopBgmPreview();
+          },
+          { once: true }
+        );
+        audio.play().catch(() => {
+          if (bgmPreviewAudio === audio) stopBgmPreview();
+        });
+      });
+    };
+
+    const applyBgm = () => {
+      const t = tracks.find((x) => x.no === selectedNo);
+      if (!t) return;
+      if (opts.onPick) opts.onPick(t.no);
+      closeBgmPanel();
+    };
+
+    panel.addEventListener('click', (e) => {
+      const play = e.target.closest('[data-play]');
+      if (play) {
+        e.preventDefault();
+        e.stopPropagation();
+        togglePreview(tracks.find((x) => x.no === Number(play.dataset.play)));
+        return;
+      }
+      const row = e.target.closest('.bgmk__row');
+      if (row) selectTrack(row.dataset.no);
+    });
+
+    panel.addEventListener('dblclick', (e) => {
+      if (e.target.closest('[data-play]')) return;
+      const row = e.target.closest('.bgmk__row');
+      if (!row) return;
+      selectTrack(row.dataset.no);
+      applyBgm();
+    });
+
+    panel.addEventListener('keydown', (e) => {
+      const row = e.target.closest('.bgmk__row');
+      if (!row) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        selectTrack(row.dataset.no);
+        applyBgm();
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        selectTrack(row.dataset.no);
+        togglePreview(tracks.find((x) => x.no === Number(row.dataset.no)));
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const rows = [...listEl.querySelectorAll('.bgmk__row')];
+        const at = rows.indexOf(row);
+        const next = rows[at + (e.key === 'ArrowDown' ? 1 : -1)];
+        if (next) {
+          selectTrack(next.dataset.no);
+          next.focus();
+        }
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        closeBgmPanel();
+      }
+    });
+
+    queryEl.addEventListener('input', () => {
+      query = queryEl.value;
+      paintList();
+    });
+    panel.querySelector('.bgm-panel__cancel').addEventListener('click', closeBgmPanel);
+    panel.querySelector('.bgm-panel__ok').addEventListener('click', applyBgm);
+
+    paintList();
+    const active = listEl.querySelector('.bgmk__row.is-selected') || listEl.querySelector('.bgmk__row');
+    if (active) active.focus();
+  }
