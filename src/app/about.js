@@ -117,7 +117,6 @@ function openAboutDialog() {
     '<p class="about__desc">Galgame 剧情编辑器。按功能块编辑 FVP HCB 脚本，并在右侧实时模拟游戏画面。</p>' +
     '<div class="about__item"><span class="about__label">作者</span><p class="about__authors">@LifeCheckpoint <span>·</span> @Hermit</p></div>' +
     '<div class="about__item"><span class="about__label">致谢</span><p>感谢 <b>RFVP</b> 项目。FVP 的逆向分析、渲染模型和工具链是这里还原相机、立绘与背景的基础。</p></div>' +
-    '<div class="about__item"><span class="about__label">技术栈</span><p>Electron · Canvas 2D · TOML · 无打包器</p></div>' +
     '</section>' +
     '<section class="about__log"><div class="about__log-head"><b>更新日志</b><span>从 0.1.0 到 ' + esc(APP_VERSION) + '</span></div>' +
     '<div class="about__log-list">' + log + '</div></section>' +
