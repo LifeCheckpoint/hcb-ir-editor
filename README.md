@@ -30,11 +30,11 @@ FVP 剧本由一连串按顺序执行的命令组成，命令通过编号引用�
 
 ## 安装与运行
 
-当前 0.7.0 尚未重新打包；下面仍是最近一次 0.6.0 构建产物：
+Windows 用户可以直接使用打包好的版本：
 
-- [0.6.0 安装包](dist/hcb-ir-editor-0.6.0-setup.exe)
-- [0.6.0 便携版](dist/hcb-ir-editor-0.6.0-portable.exe)
-- [0.6.0 Agent kit](dist/hcb-ir-editor-0.6.0-agent-kit.zip)
+- [0.7.0 安装包](dist/hcb-ir-editor-0.7.0-setup.exe)
+- [0.7.0 便携版](dist/hcb-ir-editor-0.7.0-portable.exe)
+- [0.7.0 Agent kit](dist/hcb-ir-editor-0.7.0-agent-kit.zip)
 
 从源码运行需要 Node.js 和 npm：
 
