@@ -1689,6 +1689,28 @@ app.whenReady().then(async () => {
     })()`);
     console.log(JSON.stringify(info, null, 2));
     console.log('console errors:', errors.length ? errors : 'none');
+  } else if (mode === 'about') {
+    const info = await run(`(async () => {
+      try {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        document.querySelector('.menu-btn[data-menu="settings"]').click();
+        await wait(200);
+        const item = [...document.querySelectorAll('.menu-item')].find((n) => n.textContent.includes('关于 hcb-ir-editor'));
+        if (!item) return { error: 'no about menu item' };
+        item.click();
+        await wait(500);
+        return {
+          modal: !!document.querySelector('.about'),
+          title: document.querySelector('.about__name')?.textContent || '',
+          version: document.querySelector('.about__version')?.textContent || '',
+          authors: document.querySelector('.about__authors')?.textContent || '',
+          entries: [...document.querySelectorAll('.about-entry')].map((e) => e.querySelector('.about-entry__head b')?.textContent || ''),
+          logScroll: (() => { const el = document.querySelector('.about__log-list'); return el ? { h: el.clientHeight, sh: el.scrollHeight } : null; })(),
+        };
+      } catch (err) { return { error: String(err && err.message || err), stack: err && err.stack }; }
+    })()`);
+    console.log(JSON.stringify(info, null, 2));
+    console.log('console errors:', errors.length ? errors : 'none');
   } else if (mode === 'diffpick') {
     const info = await run(`(async () => {
       try {
