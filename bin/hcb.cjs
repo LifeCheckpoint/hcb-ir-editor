@@ -913,7 +913,7 @@ function docsCommand() {
   ].filter(Boolean);
   const base = candidates.find((dir) => fs.existsSync(path.join(dir, 'SKILL.md')));
   if (!base) fail(EXIT.USAGE, '找不到 Agent skill 文档', { candidates });
-  const refs = ['cli', 'dsl', 'patch', 'project-model', 'recipes'];
+  const refs = ['story-editing', 'cli', 'dsl', 'patch', 'project-model', 'recipes'];
   const references = {};
   refs.forEach((name) => {
     const file = path.join(base, 'references', name + '.md');

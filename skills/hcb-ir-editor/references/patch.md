@@ -1,6 +1,6 @@
 # patch 格式
 
-`apply` 接收：
+`apply` 接收一个 JSON 对象：
 
 ```json
 {
@@ -9,9 +9,9 @@
 }
 ```
 
-`baseRevision` 可选；给了就必须等于当前项目 revision，否则返回 `stale_revision`，不会写盘。
+`baseRevision` 可以省略。给了它就必须等于当前项目的 revision；不一致时命令返回 `stale_revision`，项目不会写入。
 
-所有 op 在一次调用里计算；任意 op 校验失败则整批不写。
+所有 op 一次计算。任意一项校验失败，整批都不会写盘。
 
 ## update
 
@@ -19,7 +19,7 @@
 { "op": "update", "blockId": "b-123", "data": { "text": "新台词" } }
 ```
 
-`data` 会替换整个字段对象，不是浅合并。需要保留的字段要一起写。
+`data` 会替换整个字段对象，不做浅合并。修改台词时要同时保留原来的 `size` 等字段；漏写这些字段会让它们丢失。`extra` 不在 `data` 中，`update` 不会改动它。
 
 ## insert
 
@@ -31,8 +31,7 @@
 }
 ```
 
-也可以用 `beforeId`。`block.id` 可省略，CLI 自动分配 `b-N`。  
-`block` 必须有已知 `type`，并能生成合法 DSL。
+也可以用 `beforeId` 定位。`block.id` 可以省略，CLI 会自动分配 `b-N`。`block` 必须有已知的 `type`，并且能生成合法 DSL。
 
 ## delete
 
@@ -46,7 +45,7 @@
 { "op": "replaceDsl", "blockId": "b-123", "dsl": "[dia,叶月,新台词]" }
 ```
 
-只接受一条可识别的单行 DSL；不能用它插入注释或自定义指令。
+`replaceDsl` 只接受一条可识别的单行 DSL。注释和自定义指令不能用它插入。它会按新 DSL 重新解析字段和尾参，原来没有写进新 DSL 的 `extra` 会消失。
 
 ## move
 
@@ -54,21 +53,23 @@
 { "op": "move", "blockId": "b-123", "afterId": "b-200" }
 ```
 
-或 `beforeId`。
+也可以用 `beforeId`。跨场景移动前先确认两边的上下文和说话人状态。
 
-## comment / uncomment
+## comment 和 uncomment
 
 ```json
 { "op": "comment", "blockId": "b-123" }
 { "op": "uncomment", "blockId": "b-123" }
 ```
 
-`comment` 把块的 DSL 原文写进 `note.data.text`。  
-`uncomment` 会重新解析注释内容；解析不出可识别指令时整批失败。取消注释后块 ID 会重新分配，必须从返回的 `changed` 里取新 ID。
+`comment` 把块的 DSL 原文写进 `note.data.text`。`uncomment` 会重新解析这段文本；解析不出可识别指令时，整批操作失败。
+
+取消注释后，块 ID 会重新分配。后续操作要从返回的 `changed` 中读取新 ID，不要继续使用旧 ID。
 
 ## 常见错误
 
-- `baseRevision` 不一致：重新 `outline/scene` 后重写 patch。
-- `update` 后 DSL 解析类型不一致：检查 `data` 字段名。
-- `insert` 锚点不存在：先 `scene` 确认 ID。
+- baseRevision 不一致：重新读取项目，再生成新的 patch。
+- update 后 DSL 类型不一致：回到 `scene --data` 检查字段名。
+- insert 锚点不存在：先确认 `afterId` 或 `beforeId`。
 - 注释内容不是指令：不要对普通说明文字执行 `uncomment`。
+- insert 的块 ID：可以在 `block.id` 中自己指定，省略时由 CLI 分配；后续操作从返回的 `changed` 中读取实际 ID。

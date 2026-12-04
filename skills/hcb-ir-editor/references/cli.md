@@ -1,20 +1,22 @@
 # CLI 与输出
 
-入口：
+CLI 的入口是：
 
 ```bash
 node bin/hcb.cjs --help
 ```
 
-所有命令支持 `--json`。建议 Agent 始终加 `--json`，stdout 只放一个 JSON 对象。
+所有命令都接受 `--json`。Agent 使用时始终加上这个参数，stdout 会输出一个 JSON 对象，方便直接解析。命令失败时退出码非零，错误信息写到 stderr。
 
-## outline
+## 项目读取
+
+### outline
 
 ```bash
 hcb outline project.hcbproj --json
 ```
 
-返回章节/场景摘要、块数、类型统计、revision、错误/警告计数，以及 `game` / `mapping` 状态：
+`outline` 返回章节和场景摘要、块数、类型统计、revision、错误数和警告数。资源状态也在返回值里：
 
 ```json
 {
@@ -30,9 +32,9 @@ hcb outline project.hcbproj --json
 }
 ```
 
-`mapping.stale=true` 表示 `.toml` 已改但项目快照没更新。
+`mapping.stale=true` 表示 TOML 文件已经改过，项目里的映射快照仍是旧的；先运行 `mapping refresh`。
 
-## scene
+### scene
 
 ```bash
 hcb scene project.hcbproj --id s04 --json
@@ -40,19 +42,18 @@ hcb scene project.hcbproj --id s04 --data --json
 hcb scene project.hcbproj --id s04 --limit 50 --cursor 50 --json
 ```
 
-默认不含 `data`，只有 `id/type/dsl/summary`。需要字段时加 `--data`。  
-`nextCursor` 为 `null` 表示已经到末尾。
+默认不返回 `data`，只给 `id`、`type`、`dsl` 和摘要。要读字段时加 `--data`，写 patch 前通常需要它。`nextCursor` 为 `null` 表示已经到末尾。
 
-## find
+### find
 
 ```bash
 hcb find project.hcbproj --type dia --text 叶月 --json
 hcb find project.hcbproj --speaker 叶月 --limit 20 --json
 ```
 
-只返回 ID、场景、类型、DSL、摘要。
+`find` 只返回 ID、场景、类型、DSL 和摘要，适合先定位再读取具体场景。
 
-## project configure
+## 资源配置
 
 ```bash
 hcb project project.hcbproj configure --root "D:/game" --json
@@ -60,33 +61,25 @@ hcb project project.hcbproj configure --mapping mappings/zhongxiaye.toml --json
 hcb project project.hcbproj configure --root "D:/game" --mapping mappings/zhongxiaye.toml --dry-run --json
 ```
 
-- `--root` 设置 `game.root`
-- `--mapping` 读取 TOML，校验后写入项目快照（`name/path/raw/data`）
-- 两个参数可以同时给
-- 写入是 tmp + rename；`--dry-run` 不写
-- 可加 `--base-revision sha256:...` 防覆盖
+`--root` 设置游戏资源目录，`--mapping` 读取 TOML，校验后把内容写入项目快照。两个参数可以同时给出。写入采用临时文件加 rename，`--dry-run` 只计算不落盘，`--base-revision` 可以防止覆盖。
 
-## mapping refresh
+### refresh 和 check
 
 ```bash
 hcb mapping project.hcbproj refresh --json
 hcb mapping project.hcbproj refresh --dry-run --json
 ```
 
-按项目里已有的 `mapping.path` 重新读取 TOML，更新项目快照。  
-用普通文件工具改完 `.toml` 后必须运行一次，否则 `assets` / `render` 仍用旧表。
-
-## mapping check
+`refresh` 按项目里已有的 `mapping.path` 重新读取 TOML，更新项目快照。用普通文件工具改完 TOML 后必须运行一次；不运行时，后续命令仍使用旧表。
 
 ```bash
 hcb mapping project.hcbproj check --json
 hcb mapping project.hcbproj check --assets --json
 ```
 
-校验映射表结构、源文件是否存在、快照是否过期。  
-`--assets` 还会扫描 `game.root`，检查映射表引用的资源是否都存在；缺资源时 `ok=false`，并返回 `missing` / `missingCount`。
+不带 `--assets` 时，`check` 校验表结构、源文件是否存在、快照是否过期。加 `--assets` 后还会扫描 `game.root`，确认映射表引用的资源都存在；缺资源时返回 `ok=false`，并给出 `missing` 和 `missingCount`。
 
-## assets
+## 资源查看
 
 ```bash
 hcb assets project.hcbproj list --kind bg --json
@@ -96,19 +89,9 @@ hcb assets project.hcbproj inspect bg:500 --json
 hcb assets project.hcbproj inspect sprite:3:1:0 --json
 ```
 
-`list` 返回 `id/name/available/width/height/path` 和 `mapping` 摘要；`inspect` 额外返回 HZC offset/pivot。  
-只列元数据，不返回图片；需要看图时用 `render --asset`。
+`list` 返回 `id`、`name`、`available`、宽高、路径和映射摘要。`inspect` 额外返回 HZC 的 offset 和 pivot。它们只给元数据，不返回图片。
 
-## docs
-
-```bash
-hcb docs --json
-```
-
-返回 skill 和 references 的绝对路径，Agent 用自己的 read 工具读取。
-
-
-## apply
+## 项目修改
 
 ```bash
 hcb apply project.hcbproj --patch patch.json --dry-run --json
@@ -116,9 +99,7 @@ hcb apply project.hcbproj --patch patch.json --json
 cat patch.json | hcb apply project.hcbproj --patch - --json
 ```
 
-`--dry-run` 只计算 revision/diff，不写文件。
-
-成功输出：
+`--dry-run` 只计算 revision 和 diff，不写文件。成功的输出包含 revision、变更的块 ID、diff 和诊断：
 
 ```json
 {
@@ -133,22 +114,17 @@ cat patch.json | hcb apply project.hcbproj --patch - --json
 }
 ```
 
-错误输出到 stderr，退出码非零：
+失败时返回 `ok=false` 和错误码，例如 baseRevision 不一致会返回 5。整批 op 中任何一项失败，项目都不会写入。
 
-```json
-{ "ok": false, "code": 5, "message": "baseRevision 和当前项目不一致，请重新读取" }
-```
-
-## validate
+## 校验
 
 ```bash
 hcb validate project.hcbproj --json
 ```
 
-返回 `ok`、错误/警告计数、`diagnostics`。每个诊断尽量带 `blockId` 和 `sceneId`。  
-还会检查 `game-root-missing`、`mapping-missing`、`mapping-file-missing`、`mapping-stale`、`mapping-invalid`；资源缺失用 `mapping check --assets` 单独检查。
+`validate` 返回 `ok`、错误数、警告数和 `diagnostics`。每个诊断尽量带 `blockId` 和 `sceneId`。它检查重复块 ID、缺失 DSL、DSL 解析类型、游戏目录、映射文件和映射快照。资源是否齐全由 `mapping check --assets` 单独检查。
 
-## render
+## 渲染
 
 ```bash
 hcb render project.hcbproj --block b-123 --out .hcb-preview/b-123.png --width 1280 --json
@@ -158,11 +134,14 @@ hcb render project.hcbproj --asset cg:CG01 --out .hcb-preview/cg.png --json
 hcb render project.hcbproj --asset sprite:3:1:0:12 --out .hcb-preview/sprite.png --json
 ```
 
-- 隐藏 Electron 窗口渲染，不需要打开应用。
-- `--width` 默认 1280，高度按 16:9 计算。
-- `--out` 是 PNG 文件路径；stdout 返回 `png`、`width`、`height`、`blockId`、`sceneId`、`revision`。
-- `--scene` 渲染该场景最后一个块（场景结束时的画面）；需要精确镜头时用 `--block`。
-- `--asset` 直接渲染背景/ CG / 立绘资源，不经过剧情块。
-- 渲染会使用项目里的 `game.root` 和 `mapping`；没有资源时也能出图，但内容会缺失。
+渲染使用隐藏的 Electron 窗口，不需要打开应用。`--width` 默认是 1280，高度按 16:9 计算。`--scene` 渲染场景最后一个块，也就是场景结束时的画面；要检查某个镜头，用 `--block`。`--asset` 直接渲染背景、CG 或立绘，不经过剧情块。
 
-渲染后用宿主已有的图片查看工具看 PNG，不要假设渲染成功。
+stdout 返回 `png`、`width`、`height`、`blockId`、`sceneId` 和 `revision`。拿到 PNG 后，用宿主已有的图片工具查看；退出码只说明进程成功，画面仍可能缺少资源，不能只凭退出码判断预览是否正确。
+
+## 常见错误
+
+- baseRevision 不一致：重新执行 `outline` 或 `scene`，再生成 patch。
+- update 后 DSL 类型不一致：检查 `data` 的字段名，并回到 `scene --data` 对照。
+- insert 的锚点不存在：先确认 `afterId` 或 `beforeId`。
+- 注释内容不是指令：不要对普通说明文字执行 `uncomment`。
+- 映射表过期：运行 `mapping refresh`，再重试 `assets` 或 `render`。

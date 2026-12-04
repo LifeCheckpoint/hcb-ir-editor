@@ -1,6 +1,6 @@
 # DSL 与块字段
 
-DSL 是一行一条：
+DSL 是一行一条原语：
 
 ```text
 [命令,参数…]
@@ -8,14 +8,14 @@ DSL 是一行一条：
 # 注释
 ```
 
-块和 DSL 一一对应。CLI 用编辑器自己的 `TYPES` 生成/解析，不会另写一套规则。
+编辑器把每一条原语保存成一个块，CLI 用编辑器自己的 `TYPES` 生成和解析 DSL，不会另写一套规则。
 
 ## 常用块
 
 | type | DSL | data 字段 |
 |---|---|---|
-| `dia` | `[dia,正文]` | `{ text }` |
-| `msg` | `[msg,normal]` | `{ mode: "normal"\|"middle"\|"boxin"\|"boxout"\|"effect_box"\|"effect_boxout" }` |
+| `dia` | `[dia,正文]` | `{ text }`，可带 `size` |
+| `msg` | `[msg,normal]` | `{ mode }`，可选 `normal`、`middle`、`boxin`、`boxout`、`effect_box`、`effect_boxout` |
 | `cha` | `[cha,显示名,语音]` | `{ show, voice }` |
 | `bg` | `[bg,500]` | `{ id, diff? }` |
 | `cg` | `[cg,CG01]` | `{ name }` |
@@ -29,31 +29,31 @@ DSL 是一行一条：
 | `v3d` | `[v3d,x,y,z,time]` | `{ x, y, z, time }` |
 | `comment/note` | `# 文本` | `{ text }` |
 
-`scene --data` 返回的 `data` 是权威字段名。不要凭记忆猜字段；尤其 `wait` 是 `time`，不是 `ms`。
+`scene --data` 返回的字段名是权威来源。写 patch 前先读一次 `scene --data`，不要凭记忆猜字段。例如 `wait` 的字段是 `time`，不是 `ms`。
 
-## 多行
+## 多行结构
 
-只有注释块可以有多个 `#` 行。普通功能块必须是一条 DSL。  
-`sel` 是特殊的多行结构，修改前先读 `scene --data`，不要手工拆。
+注释块可以包含多个 `#` 行。普通功能块必须是一条完整的 DSL。`sel` 是特殊的多行结构，修改前先读 `scene --data`，不要手工拆分。
 
-## 未知参数
+## 未知尾部参数
 
-导入时识别不了的尾参保存在 `block.extra`，CLI 生成 DSL 时会原样接回。  
-patch 里没有 `extra` 就表示删除尾参；要保留就一起写。
+导入时识别不了的尾参会保存在 `block.extra`。CLI 生成 DSL 时会把 `extra` 接回尾部。`update` 只替换 `data`，不会改动 `extra`；`insert` 会把 `block.extra` 一起复制；`replaceDsl` 会按新 DSL 的尾参重新生成 `extra`，用这种方式修改时要确认尾参仍在。
 
 ## 注释
 
-注释块：
+注释块长这样：
 
 ```json
 { "type": "note", "data": { "text": "[msg,boxin]" } }
 ```
 
-它不是可执行块；`uncomment` 才会把它变回功能块。普通说明文字不能 uncomment。
+注释块不是可执行块。只有 `uncomment` 会把它重新解析成功能块；普通说明文字不要执行 `uncomment`。
 
-## 快速确认
+## 字段确认
 
 ```bash
 hcb scene project.hcbproj --id s04 --data --limit 20 --json
 hcb validate project.hcbproj --json
 ```
+
+`scene --data` 用来确认字段名和当前值，`validate` 用来确认 DSL 能重新解析。
