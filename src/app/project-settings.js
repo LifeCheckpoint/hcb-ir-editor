@@ -31,6 +31,7 @@ const PROJECT_SETTINGS_DEFAULT = {
   preview: {
     easing: 'linear',
     motionBlur: 40,
+    textDuration: 300,
   },
 };
 
@@ -115,6 +116,7 @@ function normalizeProjectSettings(raw) {
     preview: {
       easing: settingsEnum(src.preview && src.preview.easing, EASING_VALUES, D.preview.easing),
       motionBlur: settingsInt(src.preview && src.preview.motionBlur, 0, 100, D.preview.motionBlur),
+      textDuration: settingsInt(src.preview && src.preview.textDuration, 0, 3000, D.preview.textDuration),
     },
   };
 }
@@ -462,6 +464,9 @@ function openProjectSettingsDialog() {
   previewGroup.appendChild(
     row('运动模糊', field('preview.motionBlur', settings.preview.motionBlur, { min: 0, max: 100, step: 1, unit: '%' }))
   );
+  previewGroup.appendChild(
+    row('文字动画时长', field('preview.textDuration', settings.preview.textDuration, { min: 0, max: 3000, step: 50, unit: 'ms' }))
+  );
 
   const error = el('div', 'project-settings__error');
   error.hidden = true;
@@ -523,6 +528,7 @@ function openProjectSettingsDialog() {
     inputs['sprite.pivotY'].value = settingsValue.sprite.pivotY;
     inputs['preview.easing'].value = settingsValue.preview.easing;
     inputs['preview.motionBlur'].value = settingsValue.preview.motionBlur;
+    inputs['preview.textDuration'].value = settingsValue.preview.textDuration;
     Object.keys(selectViews).forEach((key) => selectViews[key].sync());
   }
 
@@ -547,6 +553,7 @@ function openProjectSettingsDialog() {
     const spritePivotY = readNumber('sprite.pivotY', '图内锚点 Y', 0, 100, false);
     const previewEasing = inputs['preview.easing'].value;
     const previewMotionBlur = readNumber('preview.motionBlur', '运动模糊', 0, 100, true);
+    const previewTextDuration = readNumber('preview.textDuration', '文字动画时长', 0, 3000, false);
     if (
       bottom == null ||
       left == null ||
@@ -562,7 +569,8 @@ function openProjectSettingsDialog() {
       spriteAnchorY == null ||
       spritePivotX == null ||
       spritePivotY == null ||
-      previewMotionBlur == null
+      previewMotionBlur == null ||
+      previewTextDuration == null
     ) {
       return;
     }
@@ -578,7 +586,7 @@ function openProjectSettingsDialog() {
         pivotX: spritePivotX,
         pivotY: spritePivotY,
       },
-      preview: { easing: previewEasing, motionBlur: previewMotionBlur },
+      preview: { easing: previewEasing, motionBlur: previewMotionBlur, textDuration: previewTextDuration },
     });
     if (JSON.stringify(next) !== JSON.stringify(getProjectSettings())) setProjectSettings(next);
     closeProjectSettingsDialog();

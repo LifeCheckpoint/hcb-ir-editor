@@ -37,6 +37,14 @@
 设置保存在项目 `settings.preview.easing`；默认 `linear`。
 预览动画在 `src/app/stage-animator.js` 的 `ease()` 中应用。
 
+## 对话文字动画
+
+`文件 → 项目设置… → 预览 → 文字动画时长` 可以调整文字进入和退出动画的时长，单位毫秒，默认 `300`，范围 0 到 3000。设为 0 时关闭动画。
+
+- `middle`：旧文字整体淡出，新文字整体淡入。
+- `normal`：旧文字立即移除，新文字从左向右揭开；没有退出动画。
+- 动画使用 `stage-text-fade-in`、`stage-text-fade-out` 和 `stage-text-wipe` 三个 CSS 动画。
+
 ### M2 已完成
 
 - `bs_move`：位置/时长插值。

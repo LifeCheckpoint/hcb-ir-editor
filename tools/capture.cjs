@@ -1456,6 +1456,52 @@ app.whenReady().then(async () => {
     })()`);
     console.log(JSON.stringify(info, null, 2));
     console.log('console errors:', errors.length ? errors : 'none');
+  } else if (mode === 'textanim') {
+    const info = await run(`(async () => {
+      try {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        window.DSL.importText('[bg,500]\\n[msg,middle]\\n[dia,居中文字]\\n[msg,normal]\\n[dia,普通文字一]\\n[dia,普通文字二]', { target: 'new', name: 'textanim' });
+        const scan = await window.shell.scanResources(${JSON.stringify(GAME_DIR)});
+        window.RES.setScan(scan);
+        const mapRes = await window.shell.readMapping(${JSON.stringify(MAP_FILE)});
+        window.MAPPING.load(mapRes);
+        window.PROJECT.mappingChanged();
+        const durationOverride = ${JSON.stringify(process.env.TEXT_DURATION || '')};
+        if (durationOverride) {
+          const current = window.PROJECT_SETTINGS.get();
+          window.PROJECT_SETTINGS.set(Object.assign({}, current, {
+            preview: Object.assign({}, current.preview, { textDuration: Number(durationOverride) }),
+          }));
+        }
+        await wait(900);
+        const dia = [...document.querySelectorAll('.block[data-type="dia"]')];
+        if (dia.length < 2) return { error: 'need two dia blocks' };
+        const read = () => {
+          const box = document.querySelector('#preview .stage__box');
+          const message = document.querySelector('#preview .stage__message');
+          const text = document.querySelector('#preview .stage__text');
+          return {
+            box: box ? box.className : null,
+            message: message ? message.className : null,
+            text: text ? text.textContent : null,
+            animation: message ? getComputedStyle(message).animationName : null,
+            duration: message ? getComputedStyle(message).animationDuration : null,
+          };
+        };
+        dia[0].click();
+        await wait(80);
+        const middle = read();
+        dia[1].click();
+        await wait(80);
+        const normal = read();
+        dia[2].click();
+        await wait(80);
+        const normal2 = read();
+        return { middle, normal, normal2 };
+      } catch (err) { return { error: String(err && err.message || err), stack: err && err.stack }; }
+    })()`);
+    console.log(JSON.stringify(info, null, 2));
+    console.log('console errors:', errors.length ? errors : 'none');
   } else if (mode === 'previewscale') {
     const info = await run(`(async () => {
       try {
@@ -1546,6 +1592,7 @@ app.whenReady().then(async () => {
         await wait(60);
         const option = [...panel.querySelectorAll('.project-settings__select-option')].find((n) => n.textContent.includes('回弹'));
         if (option) option.click();
+        set('preview.textDuration', '600');
         const apply = [...panel.querySelectorAll('button')].find((n) => n.textContent.trim() === '应用');
         click(apply);
         await wait(500);

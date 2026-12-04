@@ -508,6 +508,12 @@ function setBgmDuck(on) {
   if (bgmAudio) bgmAudio.volume = bgmDuck ? 0.18 : 0.55;
 }
 
+function textAnimationDuration() {
+  const settings = window.PROJECT_SETTINGS && window.PROJECT_SETTINGS.get();
+  const n = Number(settings && settings.preview && settings.preview.textDuration);
+  return Number.isFinite(n) ? Math.max(0, Math.min(3000, n)) : 300;
+}
+
 function bgmEntry(no) {
   if (no == null || no === '') return null;
   if (!window.MAPPING || !window.MAPPING.has() || !window.RES || window.RES.mode() !== 'scan') return null;
@@ -659,9 +665,24 @@ function renderPreview(opts) {
   ready
     .then(() => {
       if (token !== previewRenderToken) return;
-      previewStage.replaceChildren(card);
-      setBgmDuck(!!st.eyecatch);
-      syncBgm(st.bgm);
+      const swap = () => {
+        if (token !== previewRenderToken) return;
+        const alreadyVisible = card.parentNode === previewStage;
+        previewStage.replaceChildren(card);
+        if (!alreadyVisible && window.STAGE_RENDERER && window.STAGE_RENDERER.replayText) {
+          window.STAGE_RENDERER.replayText(card);
+        }
+        setBgmDuck(!!st.eyecatch);
+        syncBgm(st.bgm);
+      };
+      const oldBox = previewStage.querySelector('.stage__box');
+      const duration = textAnimationDuration();
+      if (oldBox && st.msg === 'middle' && duration > 0) {
+        oldBox.classList.add('is-text-out');
+        window.setTimeout(swap, Math.round(duration * 0.45));
+      } else {
+        swap();
+      }
     })
     .catch(() => {});
 }

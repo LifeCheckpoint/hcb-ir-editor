@@ -266,6 +266,80 @@
       '<span class="stage__text">' + text + '</span>';
   }
 
+  function textDuration() {
+    const settings = root.PROJECT_SETTINGS && root.PROJECT_SETTINGS.get();
+    const n = Number(settings && settings.preview && settings.preview.textDuration);
+    return Number.isFinite(n) ? Math.max(0, Math.min(3000, n)) : 300;
+  }
+
+  function makeMessageBox(message) {
+    const box = el('div', 'stage__box');
+    if (message.mode === 'middle') box.classList.add('is-middle');
+    if (!message.boxVisible) box.classList.add('is-bare');
+    box.innerHTML = '<div class="stage__message">' + messageHtml(message) + '</div>';
+    return box;
+  }
+
+  function updateMessage(stage, model) {
+    const overlay = stage.querySelector('.stage__overlay');
+    if (!overlay) return;
+    const message = model.message || {};
+    const sig = JSON.stringify(message);
+    if (stage.__messageSig === sig) return;
+    stage.__messageSig = sig;
+    stats.overlayRebuilds += 1;
+
+    const token = (stage.__textAnimToken || 0) + 1;
+    stage.__textAnimToken = token;
+    const duration = textDuration();
+    stage.style.setProperty('--stage-text-duration', duration + 'ms');
+    const oldBox = overlay.querySelector('.stage__box');
+
+    if (!message.textVisible || (!message.text && !message.speaker)) {
+      overlay.innerHTML = '';
+      return;
+    }
+
+    const mount = (box, className) => {
+      if (token !== stage.__textAnimToken) return;
+      overlay.innerHTML = '';
+      stage.__textEnterClass = className || '';
+      if (className && duration > 0) box.classList.add(className);
+      overlay.appendChild(box);
+    };
+
+    // 居中模式先让旧文字整体淡出，再让新文字整体淡入。
+    if (message.mode === 'middle' && oldBox && duration > 0) {
+      oldBox.classList.add('is-text-out');
+      window.setTimeout(() => {
+        if (token !== stage.__textAnimToken) return;
+        mount(makeMessageBox(message), 'is-text-fade-in');
+      }, Math.round(duration * 0.45));
+      return;
+    }
+
+    overlay.innerHTML = '';
+    const box = makeMessageBox(message);
+    stage.__textEnterClass = duration > 0 ? (message.mode === 'middle' ? 'is-text-fade-in' : 'is-text-wipe') : '';
+    if (stage.__textEnterClass) box.classList.add(stage.__textEnterClass);
+    overlay.appendChild(box);
+  }
+
+  function replayText(stage) {
+    const box = stage.querySelector('.stage__box');
+    const enterClass = stage.__textEnterClass;
+    if (!box || !enterClass) return;
+    box.classList.remove('is-text-wipe', 'is-text-fade-in', 'is-text-out');
+    // 重新触发同一个 CSS 动画，让隐藏预渲染后的文字从第一帧开始显示。
+    const message = box.querySelector('.stage__message');
+    if (message) {
+      message.style.animation = 'none';
+      void message.offsetWidth;
+      message.style.animation = '';
+    }
+    box.classList.add(enterClass);
+  }
+
   function tintedImage(image, tint) {
     if (!tint || (!tint.r && !tint.g && !tint.b)) return image;
     const key = 'tint:' + (tint.r || 0) + ':' + (tint.g || 0) + ':' + (tint.b || 0) + ':' + (image.src || '').slice(-40);
@@ -437,20 +511,7 @@
       ctx.restore();
     }
 
-    const overlay = stage.querySelector('.stage__overlay');
-    const messageSig = JSON.stringify(model.message || null);
-    if (stage.__messageSig !== messageSig) {
-      stage.__messageSig = messageSig;
-      stats.overlayRebuilds += 1;
-      overlay.innerHTML = '';
-      const box = el('div', 'stage__box');
-      if (model.message.mode === 'middle') box.classList.add('is-middle');
-      if (!model.message.boxVisible) box.classList.add('is-bare');
-      if (model.message.textVisible) {
-        box.innerHTML = messageHtml(model.message);
-        overlay.appendChild(box);
-      }
-    }
+    updateMessage(stage, model);
   }
 
   function resetStats() {
@@ -459,5 +520,5 @@
     stats.overlayRebuilds = 0;
   }
 
-  root.STAGE_RENDERER = { create, render, prepare, stats, resetStats };
+  root.STAGE_RENDERER = { create, render, prepare, replayText, stats, resetStats };
 })(window);
