@@ -171,14 +171,9 @@
           st.screen = null;
           return;
         }
-        // 实机的 4 参 bs 只更新表情：姿势/服装保持上一张完整 bs 的值。
-        // 例如 [bs,3,1,0,18] 之后落叶仍是「悲」的身体，只换 face18；
-        // 若把 pose 改成 1，会换成「基」的身体，HZC offset 和宽度都跟着变。
         const pickBlock = prev && !hasLayout
           ? {
               data: Object.assign({}, d, {
-                pose: prev.pose,
-                cloth: prev.cloth,
                 l: prev.l,
                 pos: prev.pos,
                 z: prev.z,
@@ -209,8 +204,8 @@
         st.sprites[d.cha] = Object.assign(layout, {
           cha: d.cha,
           face: d.face,
-          pose: pickBlock.data.pose,
-          cloth: pickBlock.data.cloth,
+          pose: d.pose,
+          cloth: d.cloth,
           alpha: prev ? prev.alpha : 255,
           tint: prev ? prev.tint : null,
           thumb: pick && pick.body ? pick.body.thumb : prev && prev.thumb,

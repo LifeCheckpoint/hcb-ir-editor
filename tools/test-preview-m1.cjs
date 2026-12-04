@@ -109,10 +109,10 @@ try {
     check('right slot anchor', right && Math.abs(right.left - 556.667) <= 1.0, info);
   });
 
-  runCase('faceonly', '[bg,500]\n[bs,3,3,0,6,1,m,1600,0,0,1]\n[bs,3,1,0,18]\n[dia,四参只换表情]', (info) => {
+  runCase('posechange', '[bg,500]\n[bs,3,3,0,6,1,m,1600,0,0,1]\n[bs,3,1,0,18]\n[dia,四参换姿势]', (info) => {
     const sprite = ((info.layers || []).find((x) => x.kind === 'sprite') || {}).sprite;
-    // 4 参 bs 不换身体：pose3 悲 的身体宽 967，pose1 基 是 1131。
-    check('4-param bs keeps body', sprite && Number(sprite.w) === 967, info);
+    // 4 参 bs 的 pose 参数生效：pose3 悲 宽 967，pose1 基 宽 1131。
+    check('4-param bs changes pose', sprite && Number(sprite.w) === 1131, info);
   });
 
   runCase('cg', '[cg,CG01_1]\n[dia,CG 台词]', (info) => {
