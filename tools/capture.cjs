@@ -1836,7 +1836,7 @@ app.whenReady().then(async () => {
           const hit = typeof window.currentBlock === 'function' ? window.currentBlock() : null;
           if (hit && typeof window.stageLayers === 'function') {
             const model = window.stageLayers(hit.scene, hit.block);
-            layers = model.layers.map((layer) => ({ kind: layer.kind, order: layer.order, scale: layer.scale, tx: layer.tx, ty: layer.ty, alpha: layer.alpha, sprite: layer.kind === 'sprite' ? {
+            layers = model.layers.map((layer) => ({ kind: layer.kind, order: layer.order, scale: layer.scale, tx: layer.tx, ty: layer.ty, alpha: layer.alpha, entryName: layer.entry && layer.entry.name, sprite: layer.kind === 'sprite' ? {
               cha: layer.cha, face: layer.face, w: layer.w, h: layer.h,
               left: layer.left, top: layer.top, width: layer.width, height: layer.height,
               entry: layer.entry && { name: layer.entry.name, w: layer.entry.w, h: layer.entry.h, offsetX: layer.entry.offsetX, offsetY: layer.entry.offsetY },

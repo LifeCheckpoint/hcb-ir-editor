@@ -64,6 +64,17 @@ FVP 允许免封包：扫描根目录时会同时看 `.bin` 和与它同名的�
 
 已用真实 `graph_bg.bin` 核对过。每个编号下有 `_000` / `_000b` / `_001` / `_010` / `_100` 等变体，默认取 `_000` 作底图。完整表按 hcb 的 `a7` 生成了 `bg.variants`：`diff=1` 是底图，`diff=2/3` 选默认变体；旧式 `[[bg.variant]]` 仍兼容；`a9/a10=100` 的时段/天气分支需要额外参数，DSL 的 `diff` 不覆盖。
 
+模糊底图也写进映射表，不按 `file + "b"` 猜：
+
+```toml
+bg = [
+  { no = 500, name = "校门", file = "BG500", blur = "BG500b" },
+  { no = 67, name = "参禅町·展望広場", file = "BG067_000", blur = "BG067_000b", variants = { 2 = "BG067_010" } },
+]
+```
+
+`bg.blur` 是 `v3d` 拉近时叠在底图上的那一张；没有写就表示这个背景没有模糊版，预览不会自己去归档里找 `*b`。现有 `zhongxiaye.toml` / `sakura.toml` 已补齐 `blur`，`tools/build-mapping.py` 也会在生成时写入。
+
 自定义编号走 `bgload`：
 
 ```text

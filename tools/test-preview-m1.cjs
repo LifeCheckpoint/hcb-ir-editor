@@ -97,6 +97,8 @@ try {
     check('v3d canvas', info.canvas && info.canvas.width === 1280, info);
     const bg = (info.layers || []).find((x) => x.kind === 'bg');
     check('v3d bg scale', bg && near(bg.scale, 2050 / 1400, 0.0005), info);
+    const blur = (info.layers || []).find((x) => x.kind === 'bg-blur');
+    check('v3d bg blur from mapping', blur && blur.entryName === 'BG500b', info);
     const sprite = ((info.layers || []).find((x) => x.kind === 'sprite') || {}).sprite;
     check('v3d sprite scale', !!sprite && Math.abs(sprite.width - 1131) <= 0.6, info);
   });

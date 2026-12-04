@@ -94,10 +94,10 @@
       const row = m.bg(id);
       if (row) {
         const file = m.bgFile(id, diff);
-        if (file) return { file, source: 'mapping', label: row.name || '', diff: diff || '' };
+        if (file) return { file, blur: row.blur || '', source: 'mapping', label: row.name || '', diff: diff || '' };
         const d = bgDecl(id);
-        if (d && d.file) return { file: String(d.file), source: 'bgload', label: d.name || '' };
-        return { file: '', source: 'mapping', label: row.name || '', diff: diff || '' };
+        if (d && d.file) return { file: String(d.file), blur: '', source: 'bgload', label: d.name || '' };
+        return { file: '', blur: row.blur || '', source: 'mapping', label: row.name || '', diff: diff || '' };
       }
     }
     const d = bgDecl(id);
@@ -128,11 +128,10 @@
     if (!root.RES || root.RES.mode() !== 'scan') return null;
     const info = bgInfo(id, diff);
     if (!info || !info.file) return null;
+    // 模糊底图也是资源：只认映射表里的 blur 字段，不再按 file + 'b' 推。
+    if (!info.blur) return null;
     const list = root.RES.entries('graph_bg.bin');
-    const exact = list.find((e) => e.name === info.file + 'b');
-    if (exact) return exact;
-    const hits = list.filter((e) => e.name.startsWith(info.file + 'b'));
-    return hits.find((e) => /_000$/.test(e.name)) || hits[0] || null;
+    return list.find((e) => e.name === info.blur) || null;
   }
 
   function bgRef(id, diff) {

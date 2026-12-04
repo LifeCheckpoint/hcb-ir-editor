@@ -106,7 +106,14 @@
       if (row.variants && typeof row.variants === 'object') {
         Object.keys(row.variants).forEach((d) => variants.set(Number(d), str(row.variants[d])));
       }
-      out.bg.set(no, { no, name: str(row.name) || '背景 ' + no, file: str(row.file), variants });
+      out.bg.set(no, {
+        no,
+        name: str(row.name) || '背景 ' + no,
+        file: str(row.file),
+        // 显式的模糊底图；没有写就是没有这张，不再按 file + 'b' 猜。
+        blur: str(row.blur),
+        variants,
+      });
     });
 
     asList(data.cg).forEach((row, i) => {
@@ -224,7 +231,7 @@
     if (!row) return null;
     let file = row.file;
     if (diff != null && diff !== '' && row.variants.has(Number(diff))) file = row.variants.get(Number(diff));
-    return { no: row.no, name: row.name, file: file || '', variants: row.variants };
+    return { no: row.no, name: row.name, file: file || '', blur: row.blur || '', variants: row.variants };
   }
 
   const bgFile = (no, diff) => {

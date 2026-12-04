@@ -352,7 +352,16 @@ def main() -> None:
                     continue
                 if not any(v["diff"] == diff for v in vs):
                     vs.append({"diff": diff, "file": vfile})
-        bg_rows.append({"no": no, "name": b["name"], "file": file, "variants": vs})
+        blur = file + "b"
+        bg_rows.append(
+            {
+                "no": no,
+                "name": b["name"],
+                "file": file,
+                "blur": blur if blur in bg_names else "",
+                "variants": vs,
+            }
+        )
 
     archive = {}
     for x in cg_names:
@@ -370,7 +379,7 @@ def main() -> None:
         "# 来源：Sakura.hcb → fvpanalysis hcb_to_ir.py 的 Lua IR；立绘条目/表情格数来自 graph_bs.bin。",
         "# 角色编号 = f_00058B8C 的 a1；pose = a2；cloth = a3（0 合法）。",
         "# 立绘只收录 hcb 实际引用、且 graph_bs.bin 里存在的组合。",
-        "# 背景默认 _000；没有 _000 的取第一个变体；a7 差分写成 bg.variants 内联表。",
+        "# 背景默认 _000；没有 _000 的取第一个变体；a7 差分写成 bg.variants 内联表；模糊底图写 blur。",
         "# 差分分支里 a9/a10=100 的时段/天气版本没有并入：那需要额外参数，DSL 的 diff 只选默认分支。",
         "# CG 来自 cg_loaded.txt；BGM / 音效按归档条目全量列出；voice 段留给人工/agent 补。",
         "#",
@@ -403,6 +412,8 @@ def main() -> None:
     bg_inline = []
     for b in bg_rows:
         row = {"no": b["no"], "name": b["name"], "file": b["file"]}
+        if b.get("blur"):
+            row["blur"] = b["blur"]
         if b.get("variants"):
             row["variants"] = {str(v["diff"]): v["file"] for v in b["variants"]}
         bg_inline.append(row)
