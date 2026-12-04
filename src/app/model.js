@@ -171,8 +171,22 @@
           st.screen = null;
           return;
         }
+        // 实机的 4 参 bs 只更新表情：姿势/服装保持上一张完整 bs 的值。
+        // 例如 [bs,3,1,0,18] 之后落叶仍是「悲」的身体，只换 face18；
+        // 若把 pose 改成 1，会换成「基」的身体，HZC offset 和宽度都跟着变。
         const pickBlock = prev && !hasLayout
-          ? { data: Object.assign({}, d, { l: prev.l, pos: prev.pos, z: prev.z, x: prev.x, y: prev.y, lyr: prev.lyr }) }
+          ? {
+              data: Object.assign({}, d, {
+                pose: prev.pose,
+                cloth: prev.cloth,
+                l: prev.l,
+                pos: prev.pos,
+                z: prev.z,
+                x: prev.x,
+                y: prev.y,
+                lyr: prev.lyr,
+              }),
+            }
           : b;
         const pick = spritePick(pickBlock);
         const layout = hasLayout
@@ -195,8 +209,8 @@
         st.sprites[d.cha] = Object.assign(layout, {
           cha: d.cha,
           face: d.face,
-          pose: d.pose,
-          cloth: d.cloth,
+          pose: pickBlock.data.pose,
+          cloth: pickBlock.data.cloth,
           alpha: prev ? prev.alpha : 255,
           tint: prev ? prev.tint : null,
           thumb: pick && pick.body ? pick.body.thumb : prev && prev.thumb,
@@ -513,7 +527,7 @@
       const base = posFrac[s.pos] == null ? 0.5 : posFrac[s.pos];
       const dx = Number(s.x);
       const dy = Number(s.y);
-      const baseX = base * SW + (Number.isFinite(dx) ? dx : 0);
+      const baseX = base * SW;
       const baseZ = clampZ(s.z, conf.depth.sprite);
       const frame = frameOf(s);
       const depth = Math.max(1, baseZ + frame.z - (Number(cam.z) || 0));
@@ -534,15 +548,26 @@
           : lv === '0'
             ? (({ 2: 850, 3: 777, 4: 850, 9: 825, 14: 775 })[Number(s.cha)] || 850)
             : 800;
-        left = baseX + ((Number(s.bodyOffsetX) || 0) - 1100) * scale - scale * camShiftX;
+        // RFVP 的 pos_x = parent_x + draw_x 整体乘 scale；bs.x 和 pos 的 ±335
+        // 都在 pos_x 里，不能只把 x 和 HZC offset 乘 scale、站位锚点却不乘。
+        const centerX = Number(conf.stage.anchors.m) || SW / 2;
+        const slotX = centerX + (baseX - centerX) * scale;
+        left =
+          slotX +
+          scale * ((Number.isFinite(dx) ? dx : 0) + (Number(s.bodyOffsetX) || 0) - 1100) -
+          scale * camShiftX;
         top = SH / 2 + scale * ((Number.isFinite(dy) ? dy : 0) + (Number(s.bodyOffsetY) || 0) - pivotY) - scale * camShiftY;
         width = bw * scale;
         height = bh * scale;
       } else {
         height = conf.sprite.height * scale * SH / 100;
         width = Math.min(conf.sprite.maxWidth * SW / 100, bw > 0 ? bw * scale : height);
-        left = baseX - (Number(cam.x) || 0) * scale;
-        top = SH * (1 - (conf.stage.bottom / SH)) - height - (Number(cam.y) || 0) * scale;
+        left = baseX + (Number.isFinite(dx) ? dx : 0) * scale - (Number(cam.x) || 0) * scale;
+        top =
+          SH * (1 - conf.stage.bottom / SH) -
+          height +
+          (Number.isFinite(dy) ? dy : 0) * scale -
+          (Number(cam.y) || 0) * scale;
       }
       layers.push({
         kind: 'sprite', order: seqOf('sprite:' + String(s.cha), 1000 + layers.length), key: String(s.cha), cha: s.cha,

@@ -105,8 +105,14 @@ try {
     const sprites = (info.layers || []).filter((x) => x.kind === 'sprite').map((x) => x.sprite);
     const left = sprites.find((x) => x.cha === '14');
     const right = sprites.find((x) => x.cha === '3');
-    check('left slot anchor', left && Math.abs(left.left - -50) <= 0.6, info);
-    check('right slot anchor', right && Math.abs(right.left - 550) <= 0.6, info);
+    check('left slot anchor', left && Math.abs(left.left - 225.625) <= 0.6, info);
+    check('right slot anchor', right && Math.abs(right.left - 556.667) <= 1.0, info);
+  });
+
+  runCase('faceonly', '[bg,500]\n[bs,3,3,0,6,1,m,1600,0,0,1]\n[bs,3,1,0,18]\n[dia,四参只换表情]', (info) => {
+    const sprite = ((info.layers || []).find((x) => x.kind === 'sprite') || {}).sprite;
+    // 4 参 bs 不换身体：pose3 悲 的身体宽 967，pose1 基 是 1131。
+    check('4-param bs keeps body', sprite && Number(sprite.w) === 967, info);
   });
 
   runCase('cg', '[cg,CG01_1]\n[dia,CG 台词]', (info) => {
