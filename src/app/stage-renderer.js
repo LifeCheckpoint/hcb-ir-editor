@@ -291,7 +291,8 @@
 
     const token = (stage.__textAnimToken || 0) + 1;
     stage.__textAnimToken = token;
-    const duration = textDuration();
+    const noTextAnimation = stage.dataset && stage.dataset.noTextAnim === '1';
+    const duration = noTextAnimation ? 0 : textDuration();
     stage.style.setProperty('--stage-text-duration', duration + 'ms');
     const oldBox = overlay.querySelector('.stage__box');
 

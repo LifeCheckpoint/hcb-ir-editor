@@ -37,7 +37,7 @@ try {
   const info = JSON.parse(out.slice(start, end + 1));
   check('middle text fades in', info.middle && info.middle.animation === 'stage-text-fade-in', info);
   check('normal text wipes in', info.normal && info.normal.animation === 'stage-text-wipe', info);
-  check('second normal block wipes again', info.normal2 && info.normal2.animation === 'stage-text-wipe', info);
+  check('consecutive text block stays still', info.normal2 && info.normal2.animation === 'none', info);
   check('setting controls duration', info.middle && info.middle.duration === '0.3s', info);
   const out2 = execFileSync(electron, [capture, path.join(ROOT, 'shots', 'textanim-600.png'), 'textanim'], {
     cwd: ROOT,

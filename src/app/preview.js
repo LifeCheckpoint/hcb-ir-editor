@@ -636,6 +636,7 @@ function renderPreview(opts) {
   const body = previewEl && previewEl.querySelector('.preview__body');
   const playable = window.STAGE_ANIMATOR && typeof window.STAGE_ANIMATOR.play === 'function';
   const prev = typeof previousBlock === 'function' ? previousBlock(hit.block.id) : null;
+  const textEnter = hit.block.type === 'dia' && (!prev || prev.block.type !== 'dia');
   const animated = playable && prev && window.STAGE_ANIMATOR.durationOf(hit.block) > 0;
   if (animated) {
     // 1→3 的规则：先瞬间显示 2 的状态，再只播放 2→3。
@@ -643,6 +644,7 @@ function renderPreview(opts) {
     const startModel = stageLayers(prev.scene, prev.block, startState);
     if (body) body.style.aspectRatio = startModel.width + ' / ' + startModel.height;
     card = window.STAGE_RENDERER.create(startModel);
+    card.dataset.noTextAnim = '1';
     previewStage.replaceChildren(card);
     setBgmDuck(!!st.eyecatch);
     syncBgm(st.bgm);
@@ -657,6 +659,7 @@ function renderPreview(opts) {
     const model = stageLayers(hit.scene, hit.block, st);
     if (body) body.style.aspectRatio = model.width + ' / ' + model.height;
     card = window.STAGE_RENDERER.create(model);
+    card.dataset.noTextAnim = textEnter ? '0' : '1';
     previewPending.appendChild(card);
     ready = playable
       ? window.STAGE_ANIMATOR.play(card, hit.scene, hit.block, { token: () => token === previewRenderToken })
@@ -677,7 +680,7 @@ function renderPreview(opts) {
       };
       const oldBox = previewStage.querySelector('.stage__box');
       const duration = textAnimationDuration();
-      if (oldBox && st.msg === 'middle' && duration > 0) {
+      if (oldBox && textEnter && st.msg === 'middle' && duration > 0) {
         oldBox.classList.add('is-text-out');
         window.setTimeout(swap, Math.round(duration * 0.45));
       } else {

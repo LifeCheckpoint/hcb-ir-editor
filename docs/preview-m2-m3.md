@@ -43,6 +43,7 @@
 
 - `middle`：旧文字整体淡出，新文字整体淡入。
 - `normal`：旧文字立即移除，新文字从左向右揭开；没有退出动画。
+- 动画只在从非文字块进入 `dia` 时播放；连续 `dia` 之间切换直接换字，不重复播放。
 - 动画使用 `stage-text-fade-in`、`stage-text-fade-out` 和 `stage-text-wipe` 三个 CSS 动画。
 
 ### M2 已完成
