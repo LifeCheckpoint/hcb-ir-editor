@@ -77,20 +77,6 @@
     return undefined;
   };
 
-  const bgOptions = () => {
-    const out = [];
-    const seen = new Set();
-    const add = (id, name) => {
-      const key = String(id);
-      if (seen.has(key)) return;
-      seen.add(key);
-      out.push({ value: key, label: key + '　' + (name || '背景 ' + key), swatch: bgTint(name || '') });
-    };
-    if (window.MAPPING) window.MAPPING.bgs().forEach((b) => add(b.no, b.name));
-    [...declarations().bg.values()].forEach((b) => add(b.id, b.name || b.file));
-    return out.sort((a, b) => Number(a.value) - Number(b.value));
-  };
-
   const chaOptions = () => {
     const out = [];
     const seen = new Set();

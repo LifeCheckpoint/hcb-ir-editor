@@ -202,7 +202,7 @@
       meta: (d) => (d.diff ? '差分 ' + d.diff : ''),
       code: (d) => [dsl('bg', d.id, d.diff)],
       fields: [
-        { key: 'id', label: '背景编号', type: 'select', options: bgOptions, req: true, full: true, mapped: true, numeric: true },
+        { key: 'id', label: '背景编号', type: 'bgPick', req: true, full: true, mapped: true, numeric: true },
         { key: 'diff', label: '差分', type: 'text', mono: true, placeholder: '空 = 原图' },
       ],
     },

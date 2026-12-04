@@ -264,6 +264,53 @@
       box.appendChild(toggle);
       box.appendChild(menu);
       ctl.appendChild(box);
+    } else if (field.type === 'bgPick') {
+      const rows = bgPickerRows();
+      if (!rows.length) {
+        const inp = el('input', 'control control--mono');
+        inp.type = field.numeric ? 'number' : 'text';
+        inp.value = value == null ? '' : value;
+        if (field.min != null) inp.min = field.min;
+        inp.addEventListener('input', () =>
+          commit(inp.value === '' ? '' : field.numeric ? Number(inp.value) : inp.value)
+        );
+        ctl.appendChild(inp);
+      } else {
+        const currentId = value == null || value === '' ? '' : String(value);
+        const current = rows.find((r) => String(r.id) === currentId) || null;
+        const btn = el('button', 'bg-pick');
+        btn.type = 'button';
+        const thumb = el('span', 'bg-pick__thumb');
+        thumb.style.background = current ? current.swatch : 'var(--color-hover-grey)';
+        if (current && current.entry) {
+          bgThumb(current).then((url) => {
+            if (!url) return;
+            thumb.style.background = 'var(--color-hover-grey)';
+            const img = el('img');
+            img.alt = '';
+            img.src = url;
+            thumb.replaceChildren(img);
+          });
+        }
+        const meta = current ? current.id + '　' + current.name : currentId ? '背景 ' + currentId + '（未接线）' : '选择背景';
+        const sub = current ? [current.file, current.entry ? current.entry.w + '×' + current.entry.h : ''].filter(Boolean).join(' · ') : '从已接线背景中选择';
+        btn.innerHTML =
+          '<span class="bg-pick__text"><b>' + esc(meta) + '</b><em>' + esc(sub) + '</em></span>' +
+          '<span class="bg-pick__cue">' + (current ? '更换' : '选择') + '</span>';
+        btn.insertBefore(thumb, btn.firstChild);
+        btn.addEventListener('click', () =>
+          openBgPicker({
+            rows,
+            current: currentId,
+            onPick: (id) => {
+              commit(field.numeric ? Number(id) : id);
+              renderInspector();
+            },
+          })
+        );
+        if (!current && currentId) btn.classList.add('is-missing');
+        ctl.appendChild(btn);
+      }
     } else if (field.type === 'bgmPick') {
       const tracks = bgmTrackRows();
       if (!tracks.length) {
@@ -1091,6 +1138,194 @@
     document.addEventListener('keydown', onSpriteKey, true);
   }
 
+
+  /* ------------------------------------------------------------------ *
+   * 背景可视化选择器：缩略图网格，不靠编号记图
+   * ------------------------------------------------------------------ */
+
+  const bgThumbCache = new Map();
+  let bgPickerModal = null;
+
+  function bgPickerRows() {
+    const out = [];
+    const seen = new Set();
+    const add = (id, name, file, entry, swatch) => {
+      if (id == null || id === '') return;
+      const key = String(id);
+      if (seen.has(key)) return;
+      seen.add(key);
+      const e = entry || (window.WIRING && typeof window.WIRING.bgEntry === 'function' ? window.WIRING.bgEntry(key, '') : null);
+      out.push({
+        id: key,
+        name: name || '背景 ' + key,
+        file: file || (e && e.name) || '',
+        entry: e,
+        swatch: swatch || bgTint(name || ''),
+      });
+    };
+    if (window.MAPPING && typeof window.MAPPING.bgs === 'function') {
+      window.MAPPING.bgs().forEach((row) => add(row.no, row.name, row.file, null, bgTint(row.name || '')));
+    }
+    if (typeof declarations === 'function') {
+      [...declarations().bg.values()].forEach((row) => add(row.id, row.name, row.file, null, bgTint(row.name || row.file || '')));
+    }
+    return out.sort((a, b) => Number(a.id) - Number(b.id));
+  }
+
+  function bgThumb(row) {
+    if (!row || !row.entry || !window.RES || typeof window.RES.thumb !== 'function') return Promise.resolve(null);
+    const key = (row.entry.path || '') + ':' + row.entry.offset + ':' + row.entry.size;
+    if (bgThumbCache.has(key)) return bgThumbCache.get(key);
+    const p = window.RES.thumb(row.entry, 480).catch(() => null);
+    bgThumbCache.set(key, p);
+    return p;
+  }
+
+  function closeBgPicker() {
+    if (!bgPickerModal) return;
+    bgPickerModal.remove();
+    bgPickerModal = null;
+    document.removeEventListener('keydown', onBgPickerKey, true);
+  }
+
+  function onBgPickerKey(e) {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      closeBgPicker();
+    }
+  }
+
+  function openBgPicker(opts) {
+    closeBgPicker();
+    const rows = opts.rows || [];
+    let selected = opts.current == null ? '' : String(opts.current);
+    let query = '';
+
+    const overlay = el('div', 'modal');
+    const scrim = el('div', 'modal__scrim');
+    const panel = el('div', 'modal__panel bgpk');
+    overlay.appendChild(scrim);
+    overlay.appendChild(panel);
+    panel.innerHTML =
+      '<div class="bgpk__head"><b>选择背景</b><span class="bgpk__sub">' + rows.length + ' 个已接线背景</span>' +
+      '<button class="btn-ghost btn-ghost--icon bgpk__x" type="button" aria-label="关闭">' + icon('x', 'icon icon--14') + '</button></div>' +
+      '<div class="bgpk__search"><span class="bgpk__search-icon">' + icon('search', 'icon icon--14') + '</span>' +
+      '<input class="control bgpk__query" type="search" placeholder="搜索编号或背景名" aria-label="搜索背景"></div>' +
+      '<div class="bgpk__grid" role="listbox" aria-label="背景列表"></div>' +
+      '<div class="bgpk__foot"><span class="bgpk__selected"></span>' +
+      '<button class="btn-ghost bgpk__cancel" type="button">取消</button>' +
+      '<button class="btn-primary bgpk__ok" type="button">使用</button></div>';
+
+    const gridEl = panel.querySelector('.bgpk__grid');
+    const queryEl = panel.querySelector('.bgpk__query');
+    const selectedEl = panel.querySelector('.bgpk__selected');
+
+    const filtered = () => {
+      const q = query.trim().toLowerCase();
+      if (!q) return rows;
+      return rows.filter((r) =>
+        [r.id, r.name, r.file].some((v) => String(v || '').toLowerCase().includes(q))
+      );
+    };
+
+    const syncSelected = () => {
+      const row = rows.find((r) => String(r.id) === selected);
+      selectedEl.textContent = row ? '已选 ' + row.id + ' · ' + row.name : '未选择背景';
+      panel.querySelector('.bgpk__ok').disabled = !row;
+    };
+
+    const paint = () => {
+      const list = filtered();
+      if (!list.length) {
+        gridEl.innerHTML = '<p class="bgpk__empty">没有匹配的背景</p>';
+        syncSelected();
+        return;
+      }
+      gridEl.innerHTML = list
+        .map((r) => {
+          const on = String(r.id) === selected;
+          return (
+            '<button class="bgpk-card' + (on ? ' is-on' : '') + '" type="button" role="option" data-id="' + esc(String(r.id)) + '" aria-selected="' + (on ? 'true' : 'false') + '">' +
+            '<span class="bgpk-card__shot" style="background:' + esc(r.swatch) + '">' +
+            (r.entry ? '<img data-bg-id="' + esc(String(r.id)) + '" alt="">' : '<span class="bgpk-card__missing">无图</span>') +
+            '<span class="bgpk-card__no">' + esc(String(r.id)) + '</span></span>' +
+            '<span class="bgpk-card__meta"><b>' + esc(r.name) + '</b><em>' + esc([r.file, r.entry ? r.entry.w + '×' + r.entry.h : ''].filter(Boolean).join(' · ')) + '</em></span>' +
+            '</button>'
+          );
+        })
+        .join('');
+      list.forEach((r) => {
+        if (!r.entry) return;
+        bgThumb(r).then((url) => {
+          if (!url) return;
+          const img = gridEl.querySelector('img[data-bg-id="' + r.id + '"]');
+          if (img && img.isConnected) img.src = url;
+        });
+      });
+      syncSelected();
+    };
+
+    const select = (id) => {
+      selected = String(id);
+      gridEl.querySelectorAll('.bgpk-card').forEach((card) => {
+        const on = card.dataset.id === selected;
+        card.classList.toggle('is-on', on);
+        card.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      syncSelected();
+    };
+
+    const apply = () => {
+      if (!selected) return;
+      if (opts.onPick) opts.onPick(selected);
+      closeBgPicker();
+    };
+
+    panel.addEventListener('click', (e) => {
+      const card = e.target.closest('.bgpk-card');
+      if (card) select(card.dataset.id);
+    });
+    panel.addEventListener('dblclick', (e) => {
+      const card = e.target.closest('.bgpk-card');
+      if (!card) return;
+      select(card.dataset.id);
+      apply();
+    });
+    gridEl.addEventListener('keydown', (e) => {
+      const card = e.target.closest('.bgpk-card');
+      if (!card) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        select(card.dataset.id);
+        apply();
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const cards = [...gridEl.querySelectorAll('.bgpk-card')];
+        const at = cards.indexOf(card);
+        const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1;
+        const next = cards[Math.max(0, Math.min(cards.length - 1, at + step))];
+        if (next) {
+          select(next.dataset.id);
+          next.focus();
+        }
+      }
+    });
+    queryEl.addEventListener('input', () => {
+      query = queryEl.value;
+      paint();
+    });
+    panel.querySelector('.bgpk__x').addEventListener('click', closeBgPicker);
+    panel.querySelector('.bgpk__cancel').addEventListener('click', closeBgPicker);
+    scrim.addEventListener('click', closeBgPicker);
+    panel.querySelector('.bgpk__ok').addEventListener('click', apply);
+
+    document.body.appendChild(overlay);
+    bgPickerModal = overlay;
+    document.addEventListener('keydown', onBgPickerKey, true);
+    paint();
+    const active = gridEl.querySelector('.bgpk-card.is-on') || gridEl.querySelector('.bgpk-card');
+    if (active) active.focus();
+  }
 
   /* ------------------------------------------------------------------ *
    * BGM 选择器：右侧内联列表框，不弹窗，点字段展开/收起

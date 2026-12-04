@@ -1689,6 +1689,55 @@ app.whenReady().then(async () => {
     })()`);
     console.log(JSON.stringify(info, null, 2));
     console.log('console errors:', errors.length ? errors : 'none');
+  } else if (mode === 'bgpick') {
+    const info = await run(`(async () => {
+      try {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        window.DSL.importText('[bg,500]\\n[dia,背景测试]', { target: 'new', name: 'bgpick' });
+        const scan = await window.shell.scanResources(${JSON.stringify(GAME_DIR)});
+        window.RES.setScan(scan);
+        const mapRes = await window.shell.readMapping(${JSON.stringify(MAP_FILE)});
+        window.MAPPING.load(mapRes);
+        window.PROJECT.mappingChanged();
+        await wait(900);
+        const block = document.querySelector('.block[data-type="bg"]');
+        if (!block) return { error: 'no bg block' };
+        block.click();
+        await wait(500);
+        const pick = document.querySelector('#inspector .bg-pick');
+        if (!pick) return { error: 'no bg picker' };
+        const before = pick.textContent.replace(/\\s+/g, ' ').trim();
+        pick.click();
+        await wait(1200);
+        if (${JSON.stringify(process.env.BGPICK_APPLY === '1')}) {
+          const card = document.querySelector('.bgpk-card[data-id="501"]');
+          if (!card) return { error: 'no card 501' };
+          card.click();
+          document.querySelector('.bgpk__ok').click();
+          await wait(400);
+          const hit = listOfBlock(state.blockId);
+          const b = hit && hit.list ? hit.list.find((x) => x.id === state.blockId) : null;
+          return {
+            appliedText: document.querySelector('#inspector .bg-pick')?.textContent.replace(/\\s+/g, ' ').trim() || '',
+            appliedId: b && b.data ? b.data.id : null,
+            modalClosed: !document.querySelector('.bgpk'),
+          };
+        }
+        return {
+          before,
+          modal: !!document.querySelector('.bgpk'),
+          cards: [...document.querySelectorAll('.bgpk-card')].map((card) => ({
+            id: card.dataset.id,
+            text: card.textContent.replace(/\\s+/g, ' ').trim(),
+            image: !!card.querySelector('img[src]'),
+            selected: card.classList.contains('is-on'),
+          })),
+          selected: document.querySelector('.bgpk__selected')?.textContent || '',
+        };
+      } catch (err) { return { error: String(err && err.message || err), stack: err && err.stack }; }
+    })()`);
+    console.log(JSON.stringify(info, null, 2));
+    console.log('console errors:', errors.length ? errors : 'none');
   } else if (mode === 'combo') {
     const kind = process.env.COMBO_TYPE || 'wait';
     const info = await run(`(async () => {
