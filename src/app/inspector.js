@@ -21,6 +21,12 @@
         const btn = box.querySelector('.combo__toggle');
         if (btn) btn.setAttribute('aria-expanded', 'false');
       });
+      document.querySelectorAll('.diff-box.is-open').forEach((box) => {
+        if (box.contains(e.target)) return;
+        box.classList.remove('is-open');
+        const panel = box.querySelector('.diff-panel');
+        if (panel) panel.hidden = true;
+      });
     },
     true
   );
@@ -310,6 +316,91 @@
         );
         if (!current && currentId) btn.classList.add('is-missing');
         ctl.appendChild(btn);
+      }
+    } else if (field.type === 'diffPick') {
+      const bgId = block.data ? block.data.id : '';
+      const rows = bgDiffRows(bgId);
+      const rawDiff = value == null ? '' : String(value);
+      if (rawDiff && !rows.some((r) => String(r.value) === rawDiff)) {
+        rows.push({ value: rawDiff, label: '差分 ' + rawDiff, file: '', entry: null, swatch: bgTint('差分 ' + rawDiff) });
+      }
+      if (!rows.length) {
+        const inp = el('input', 'control control--mono');
+        inp.type = 'text';
+        inp.value = value == null ? '' : value;
+        inp.placeholder = field.placeholder || '';
+        inp.addEventListener('input', () => commit(inp.value));
+        ctl.appendChild(inp);
+      } else {
+        const raw = rawDiff;
+        const current = rows.find((r) => String(r.value) === raw) || null;
+        const box = el('div', 'diff-box');
+        const btn = el('button', 'diff-pick');
+        btn.type = 'button';
+        btn.setAttribute('aria-haspopup', 'listbox');
+        const thumb = el('span', 'diff-pick__thumb');
+        thumb.style.background = current ? current.swatch : 'var(--color-hover-grey)';
+        if (current && current.entry) {
+          bgThumb(current).then((url) => {
+            if (!url) return;
+            const img = el('img');
+            img.alt = '';
+            img.src = url;
+            thumb.replaceChildren(img);
+          });
+        }
+        const label = current ? current.label : raw ? '差分 ' + raw + '（未接线）' : '原图';
+        const sub = current ? [current.file, current.entry ? current.entry.w + '×' + current.entry.h : ''].filter(Boolean).join(' · ') : '选择差分图';
+        btn.innerHTML =
+          '<span class="diff-pick__text"><b>' + esc(label) + '</b><em>' + esc(sub) + '</em></span>' +
+          '<span class="diff-pick__cue">' + icon('chevron-down', 'icon icon--12') + '</span>';
+        btn.insertBefore(thumb, btn.firstChild);
+        const panel = el('div', 'diff-panel');
+        panel.hidden = true;
+        panel.setAttribute('role', 'listbox');
+        panel.innerHTML = rows
+          .map((r) => {
+            const on = String(r.value) === raw;
+            return (
+              '<button class="diff-row' + (on ? ' is-on' : '') + '" type="button" role="option" data-value="' + esc(String(r.value)) + '" aria-selected="' + (on ? 'true' : 'false') + '">' +
+              '<span class="diff-row__shot" style="background:' + esc(r.swatch) + '">' +
+              (r.entry ? '<img data-diff="' + esc(String(r.value)) + '" alt="">' : '<span class="diff-row__missing">无图</span>') +
+              '</span>' +
+              '<span class="diff-row__meta"><b>' + esc(r.label) + '</b><em>' + esc([r.file, r.entry ? r.entry.w + '×' + r.entry.h : ''].filter(Boolean).join(' · ')) + '</em></span>' +
+              '</button>'
+            );
+          })
+          .join('');
+        rows.forEach((r) => {
+          if (!r.entry) return;
+          bgThumb(r).then((url) => {
+            if (!url) return;
+            const img = panel.querySelector('img[data-diff="' + r.value + '"]');
+            if (img && img.isConnected) img.src = url;
+          });
+        });
+        btn.addEventListener('click', () => {
+          const opening = panel.hidden;
+          document.querySelectorAll('.diff-box.is-open').forEach((b) => {
+            b.classList.remove('is-open');
+            const p = b.querySelector('.diff-panel');
+            if (p) p.hidden = true;
+          });
+          if (opening) {
+            box.classList.add('is-open');
+            panel.hidden = false;
+          }
+        });
+        panel.addEventListener('click', (e) => {
+          const row = e.target.closest('[data-value]');
+          if (!row) return;
+          commit(row.dataset.value);
+          renderInspector();
+        });
+        if (!current && raw) btn.classList.add('is-missing');
+        box.appendChild(btn);
+        box.appendChild(panel);
+        ctl.appendChild(box);
       }
     } else if (field.type === 'bgmPick') {
       const tracks = bgmTrackRows();
@@ -1170,6 +1261,59 @@
       [...declarations().bg.values()].forEach((row) => add(row.id, row.name, row.file, null, bgTint(row.name || row.file || '')));
     }
     return out.sort((a, b) => Number(a.id) - Number(b.id));
+  }
+
+  function bgEntryByName(name) {
+    if (!name || !window.RES || window.RES.mode() !== 'scan') return null;
+    return window.RES.entries('graph_bg.bin').find((e) => e.name === name) || null;
+  }
+
+  function projectBgDiffs(id) {
+    if (typeof CHAPTERS === 'undefined' || !CHAPTERS || id == null || id === '') return [];
+    const out = [];
+    const seen = new Set();
+    CHAPTERS.forEach((ch) =>
+      (ch.scenes || []).forEach((sc) =>
+        flatten(sc.blocks).forEach((b) => {
+          if (b.type !== 'bg' || !b.data || String(b.data.id) !== String(id)) return;
+          const diff = b.data.diff;
+          if (diff === '' || diff == null || seen.has(String(diff))) return;
+          seen.add(String(diff));
+          out.push(String(diff));
+        })
+      )
+    );
+    return out;
+  }
+
+  function bgDiffRows(id) {
+    const out = [];
+    const seen = new Set();
+    const add = (value, label, file, entry) => {
+      const key = String(value);
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({
+        value: key,
+        label,
+        file: file || (entry && entry.name) || '',
+        entry: entry || null,
+        swatch: bgTint(label || file || ''),
+      });
+    };
+    const mapped = window.MAPPING && typeof window.MAPPING.bg === 'function' ? window.MAPPING.bg(id) : null;
+    const baseFile = mapped ? mapped.file : '';
+    add('', '原图', baseFile, bgEntryByName(baseFile) || (window.WIRING ? window.WIRING.bgEntry(id, '') : null));
+    if (mapped && mapped.variants) {
+      [...mapped.variants.entries()]
+        .sort((a, b) => Number(a[0]) - Number(b[0]))
+        .forEach(([diff, file]) => add(diff, '差分 ' + diff, file, bgEntryByName(file)));
+    }
+    projectBgDiffs(id).forEach((diff) => {
+      if (mapped && mapped.variants && mapped.variants.has(Number(diff))) return;
+      add(diff, '差分 ' + diff, '', null);
+    });
+    return out;
   }
 
   function bgThumb(row) {

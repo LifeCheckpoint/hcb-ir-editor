@@ -1689,6 +1689,52 @@ app.whenReady().then(async () => {
     })()`);
     console.log(JSON.stringify(info, null, 2));
     console.log('console errors:', errors.length ? errors : 'none');
+  } else if (mode === 'diffpick') {
+    const info = await run(`(async () => {
+      try {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        window.DSL.importText('[bg,500,2]\\n[dia,差分测试]', { target: 'new', name: 'diffpick' });
+        const scan = await window.shell.scanResources(${JSON.stringify(GAME_DIR)});
+        window.RES.setScan(scan);
+        const mapRes = await window.shell.readMapping(${JSON.stringify(MAP_FILE)});
+        window.MAPPING.load(mapRes);
+        window.PROJECT.mappingChanged();
+        await wait(900);
+        const block = document.querySelector('.block[data-type="bg"]');
+        if (!block) return { error: 'no bg block' };
+        block.click();
+        await wait(500);
+        const pick = document.querySelector('#inspector .diff-pick');
+        if (!pick) return { error: 'no diff picker' };
+        const before = pick.textContent.replace(/\\s+/g, ' ').trim();
+        pick.click();
+        await wait(800);
+        if (${JSON.stringify(process.env.DIFF_APPLY === '1')}) {
+          const row = document.querySelector('.diff-row[data-value="3"]');
+          if (!row) return { error: 'no diff row 3' };
+          row.click();
+          await wait(400);
+          const hit = listOfBlock(state.blockId);
+          const b = hit && hit.list ? hit.list.find((x) => x.id === state.blockId) : null;
+          return {
+            appliedText: document.querySelector('#inspector .diff-pick')?.textContent.replace(/\\s+/g, ' ').trim() || '',
+            appliedDiff: b && b.data ? b.data.diff : null,
+          };
+        }
+        return {
+          before,
+          open: !!document.querySelector('.diff-panel:not([hidden])'),
+          rows: [...document.querySelectorAll('.diff-row')].map((row) => ({
+            value: row.dataset.value,
+            text: row.textContent.replace(/\\s+/g, ' ').trim(),
+            image: !!row.querySelector('img[src]'),
+            selected: row.classList.contains('is-on'),
+          })),
+        };
+      } catch (err) { return { error: String(err && err.message || err), stack: err && err.stack }; }
+    })()`);
+    console.log(JSON.stringify(info, null, 2));
+    console.log('console errors:', errors.length ? errors : 'none');
   } else if (mode === 'bgpick') {
     const info = await run(`(async () => {
       try {

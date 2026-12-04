@@ -203,7 +203,7 @@
       code: (d) => [dsl('bg', d.id, d.diff)],
       fields: [
         { key: 'id', label: '背景编号', type: 'bgPick', req: true, full: true, mapped: true, numeric: true },
-        { key: 'diff', label: '差分', type: 'text', mono: true, placeholder: '空 = 原图' },
+        { key: 'diff', label: '差分', type: 'diffPick', placeholder: '空 = 原图' },
       ],
     },
     bgload: {
