@@ -11,6 +11,20 @@
 
   const inspector = document.getElementById('inspector');
 
+  /* 点组合框外面就收起候选列表；只装一次，避免每次重绘累积监听。 */
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      document.querySelectorAll('.combo.is-open').forEach((box) => {
+        if (box.contains(e.target)) return;
+        box.classList.remove('is-open');
+        const btn = box.querySelector('.combo__toggle');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+      });
+    },
+    true
+  );
+
   function renderInspector() {
     normalizeSelection();
     if (typeof renderPreview === 'function') renderPreview();
@@ -159,6 +173,97 @@
         ctl.appendChild(dl);
       }
       ctl.appendChild(inp);
+    } else if (field.type === 'combo') {
+      const raw = value == null ? '' : String(value);
+      const box = el('div', 'combo' + (raw === '' && field.allowEmpty ? ' is-default' : '') + (field.unit ? ' has-unit' : ''));
+      const inp = el('input', 'control control--mono combo__input');
+      inp.type = 'text';
+      if (field.numeric) inp.inputMode = 'numeric';
+      inp.value = raw;
+      inp.placeholder = field.placeholder || '';
+      if (field.unit) inp.setAttribute('aria-label', (field.label || '') + '（' + field.unit + '）');
+      const toggle = el('button', 'combo__toggle');
+      toggle.type = 'button';
+      toggle.setAttribute('aria-label', '展开候选值');
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.innerHTML = icon('chevron-down', 'icon icon--12');
+      const menu = el('div', 'combo__menu');
+      menu.setAttribute('role', 'listbox');
+      menu.setAttribute('aria-label', (field.label || '') + '候选值');
+
+      const options = (typeof field.options === 'function' ? field.options() : field.options || []).slice();
+      if (raw !== '' && !options.some((o) => String(o.value) === raw)) options.unshift({ value: raw, label: raw });
+      const byValue = new Map(options.map((o) => [String(o.value), o]));
+
+      const commitText = () => {
+        const text = inp.value.trim();
+        box.classList.toggle('is-default', text === '' && !!field.allowEmpty);
+        if (text === '') commit('');
+        else if (field.numeric && /^-?\d+(\.\d+)?$/.test(text)) commit(Number(text));
+        else commit(text);
+      };
+
+      const closeMenu = () => {
+        box.classList.remove('is-open');
+        toggle.setAttribute('aria-expanded', 'false');
+      };
+      const openMenu = () => {
+        box.classList.add('is-open');
+        toggle.setAttribute('aria-expanded', 'true');
+      };
+      const setValue = (next) => {
+        inp.value = String(next == null ? '' : next);
+        box.classList.toggle('is-default', inp.value === '' && !!field.allowEmpty);
+        commit(inp.value === '' ? '' : field.numeric ? Number(inp.value) : inp.value);
+        buildMenu();
+        closeMenu();
+        inp.focus();
+      };
+      const buildMenu = () => {
+        menu.innerHTML = options
+          .map((o) => {
+            const on = String(o.value) === (inp.value === '' ? '' : String(inp.value));
+            return (
+              '<button class="combo__option' + (on ? ' is-on' : '') + '" type="button" role="option" data-value="' + esc(String(o.value)) + '" aria-selected="' + (on ? 'true' : 'false') + '">' +
+              '<span>' + esc(o.label == null ? String(o.value) : o.label) + '</span>' +
+              (on ? icon('check', 'icon icon--12') : '') +
+              '</button>'
+            );
+          })
+          .join('');
+      };
+
+      buildMenu();
+      menu.addEventListener('click', (e) => {
+        const opt = e.target.closest('[data-value]');
+        if (!opt) return;
+        const hit = byValue.get(opt.dataset.value);
+        setValue(hit ? hit.value : opt.dataset.value);
+      });
+      inp.addEventListener('input', commitText);
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          openMenu();
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          commitText();
+          closeMenu();
+        } else if (e.key === 'Escape') {
+          closeMenu();
+        }
+      });
+      toggle.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (box.classList.contains('is-open')) closeMenu();
+        else openMenu();
+      });
+      box.appendChild(inp);
+      if (field.unit) box.appendChild(el('span', 'combo__unit', esc(field.unit)));
+      box.appendChild(toggle);
+      box.appendChild(menu);
+      ctl.appendChild(box);
     } else if (field.type === 'bgmPick') {
       const tracks = bgmTrackRows();
       if (!tracks.length) {

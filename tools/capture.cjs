@@ -1689,6 +1689,44 @@ app.whenReady().then(async () => {
     })()`);
     console.log(JSON.stringify(info, null, 2));
     console.log('console errors:', errors.length ? errors : 'none');
+  } else if (mode === 'combo') {
+    const kind = process.env.COMBO_TYPE || 'wait';
+    const info = await run(`(async () => {
+      try {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        window.DSL.importText('[wait,500]\\n[wait,800]\\n[wait,1200]\\n[dia,长一点的句子,18]\\n[dia,空字号]', { target: 'new', name: 'combo' });
+        const preview = document.querySelector('#preview');
+        if (preview) preview.style.display = 'none';
+        await wait(700);
+        const type = ${JSON.stringify(kind)};
+        const block = [...document.querySelectorAll('.block[data-type="' + type + '"]')].pop();
+        if (!block) return { error: 'no block ' + type };
+        block.click();
+        await wait(350);
+        const box = document.querySelector('#inspector .combo');
+        if (!box) return { error: 'no combo' };
+        const input = box.querySelector('.combo__input');
+        const before = { value: input.value, placeholder: input.placeholder, isDefault: box.classList.contains('is-default') };
+        box.querySelector('.combo__toggle').click();
+        await wait(200);
+        if (${JSON.stringify(process.env.COMBO_APPLY === '1')}) {
+          const target = box.querySelector(type === 'wait' ? '.combo__option[data-value="800"]' : '.combo__option[data-value="18"]');
+          if (!target) return { error: 'no target option' };
+          target.click();
+          await wait(250);
+          const hit = listOfBlock(state.blockId);
+          const b = hit && hit.list ? hit.list.find((x) => x.id === state.blockId) : null;
+          return { appliedValue: input.value, appliedData: b && b.data ? b.data[type === 'wait' ? 'time' : 'size'] : null };
+        }
+        return {
+          before,
+          open: box.classList.contains('is-open'),
+          options: [...box.querySelectorAll('.combo__option')].map((o) => o.textContent.replace(/\\s+/g, ' ').trim()),
+        };
+      } catch (err) { return { error: String(err && err.message || err), stack: err && err.stack }; }
+    })()`);
+    console.log(JSON.stringify(info, null, 2));
+    console.log('console errors:', errors.length ? errors : 'none');
   } else if (mode === 'bgmpick') {
     const info = await run(`(async () => {
       try {

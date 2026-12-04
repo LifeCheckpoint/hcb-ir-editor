@@ -5,6 +5,32 @@
 
 'use strict';
 
+  /* 项目里出现过的数值，给 combo 字段做候选；去重后按数值排序。 */
+  function projectNumberValues(type, key) {
+    if (typeof CHAPTERS === 'undefined' || !CHAPTERS) return [];
+    const seen = new Set();
+    CHAPTERS.forEach((ch) =>
+      (ch.scenes || []).forEach((sc) =>
+        flatten(sc.blocks).forEach((b) => {
+          if (b.type !== type) return;
+          const raw = b.data && b.data[key];
+          if (raw === '' || raw == null) return;
+          const n = Number(raw);
+          if (Number.isFinite(n) && n >= 0) seen.add(n);
+        })
+      )
+    );
+    return [...seen].sort((a, b) => a - b);
+  }
+
+  const waitTimeOptions = () =>
+    projectNumberValues('wait', 'time').map((n) => ({ value: n, label: n + ' ms' }));
+
+  const diaSizeOptions = () => [
+    { value: '', label: '默认' },
+    ...projectNumberValues('dia', 'size').map((n) => ({ value: n, label: String(n) })),
+  ];
+
   const TYPES = {
     /* 流程 */
     start: {
@@ -125,7 +151,16 @@
       code: (d) => [dsl('dia', d.text, d.size)],
       fields: [
         { key: 'text', label: '台词', type: 'textarea', req: true, full: true, rows: 3 },
-        { key: 'size', label: '字号', type: 'number', min: 0, placeholder: '空 = 默认' },
+        {
+          key: 'size',
+          label: '字号',
+          type: 'combo',
+          min: 0,
+          numeric: true,
+          allowEmpty: true,
+          placeholder: '默认',
+          options: diaSizeOptions,
+        },
       ],
     },
     msg: {
@@ -455,7 +490,18 @@
       icon: 'clock',
       text: (d) => (d.time || 0) + 'ms',
       code: (d) => [dsl('wait', d.time)],
-      fields: [{ key: 'time', label: '时长', type: 'number', min: 0, step: 100, unit: 'ms' }],
+      fields: [
+        {
+          key: 'time',
+          label: '时长',
+          type: 'combo',
+          min: 0,
+          step: 100,
+          unit: 'ms',
+          numeric: true,
+          options: waitTimeOptions,
+        },
+      ],
     },
     shake: {
       label: '震屏',
