@@ -12,9 +12,12 @@
 #   character.aliases  可选，别名数组
 #   sprite.cha/pose/cloth   DSL 里 [bs,cha,pose,cloth,face,…] 的前三个数字
 #                           注意 cloth 从 0 开始：0 = 制服，1 = 私服
+#   sprite.bs          可选；剧本 [bs] 的第一个参数，省略时等于 cha
+#   sprite.avatar      可选；小头像身体条目，省略时按 cha/pose/cloth 推 {cha:02}{pose:02}{cloth:02}W
+#   sprite.avatar_sheet 可选；小头像表情表，省略时推 avatar + "_F"
 #   sprite.body        身体图条目名（graph_bs.bin）
 #   sprite.sheet       表情表条目名（可选；没有就只显示身体）
-#   sprite.faces       表情格数；face 1..N 对格子 0..N-1。写数组时取长度
+#   sprite.faces       表情格数；face 直接作为格子下标（0 起）。写数组时取长度
 #   sprite.pose_name / cloth_name  选择器里的显示名（可选）
 #   bg.no / name / file          背景编号、显示名、graph_bg.bin 条目名
 #   bg.blur                      可选，v3d 拉近时叠在底图上的模糊版条目名（如 BG067_000b）

@@ -1697,6 +1697,31 @@
   min-width: 0;
 }
 
+/* 对话框左侧的小头像：贴在框内左侧，允许头部溢出框顶 */
+.stage__box.has-avatar {
+  overflow: visible;
+}
+
+.stage__avatar {
+  position: absolute;
+  left: 1.5%;
+  bottom: 0;
+  height: 15.5cqw;
+  width: auto;
+  max-width: none;
+  z-index: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.stage__box.has-avatar .stage__message {
+  position: relative;
+  z-index: 1;
+  padding-left: 30%;
+  max-height: 100%;
+  overflow: hidden;
+}
+
 .stage__box.is-text-wipe .stage__message {
   animation: stage-text-wipe var(--stage-text-duration, 300ms) linear both;
 }
@@ -1899,6 +1924,19 @@
   color: var(--ink-62);
 }
 
+.field--disabled .field__label {
+  color: var(--ink-30);
+}
+
+.field--disabled .control,
+.field--disabled .segmented {
+  opacity: 0.55;
+}
+
+.field--disabled .segmented__item:disabled {
+  cursor: default;
+}
+
 .field__req {
   color: var(--color-marker-red);
   margin-left: 2px;
@@ -1956,6 +1994,38 @@ select.control {
 .control--mono {
   font-family: var(--font-mono);
   font-size: 12px;
+}
+
+/* 数值输入：左右拖动改值，原生上下箭头让位给拖动 */
+.control--scrub {
+  cursor: ew-resize;
+}
+
+.control--scrub:focus {
+  cursor: text;
+}
+
+.control--scrub.is-scrubbing {
+  cursor: ew-resize;
+  user-select: none;
+  caret-color: transparent;
+  border-color: var(--ink-30);
+}
+
+body.is-scrubbing {
+  cursor: ew-resize;
+  user-select: none;
+}
+
+.control--scrub[type='number'] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.control--scrub[type='number']::-webkit-outer-spin-button,
+.control--scrub[type='number']::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .unit-row {

@@ -84,7 +84,16 @@
     groups.forEach((g) => {
       const fs = el('div', 'fieldset');
       fs.appendChild(el('div', 'fieldset__legend', esc(g.name)));
-      g.fields.forEach((f) => fs.appendChild(fieldNode(f, block)));
+      g.fields.forEach((f) => {
+        const node = fieldNode(f, block);
+        if (f.disabled && f.disabled(block.data || {})) {
+          node.classList.add('field--disabled');
+          node.querySelectorAll('input,button,select,textarea').forEach((ctl) => {
+            ctl.disabled = true;
+          });
+        }
+        fs.appendChild(node);
+      });
       body.appendChild(fs);
     });
 
@@ -475,6 +484,7 @@
         if (field.min != null) inp.min = field.min;
         if (field.max != null) inp.max = field.max;
         if (field.step != null) inp.step = field.step;
+        if (fieldScrubs(field)) bindNumberScrub(inp);
         inp.addEventListener('input', () => commit(inp.value === '' ? '' : Number(inp.value)));
       } else {
         inp.type = 'text';
@@ -500,6 +510,7 @@
         if (numeric) {
           if (field.min != null) inp.min = field.min;
           if (field.max != null) inp.max = field.max;
+          if (fieldScrubs(field, key)) bindNumberScrub(inp);
         }
         const place = (field.places || [])[i] || key;
         inp.placeholder = place;

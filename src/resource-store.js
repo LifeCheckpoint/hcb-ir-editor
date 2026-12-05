@@ -86,20 +86,29 @@
     const map = window.MAPPING;
     if (!map || !map.has()) return [];
     const chars = new Map();
-    const entryOf = (e) => ({ path: e.path || a.path, offset: e.off, size: e.size, name: e.name });
+    const entryOf = (e, archivePath) => ({ path: e.path || archivePath || a.path, offset: e.off, size: e.size, name: e.name });
     const findEntry = (name) => a.entries.find((e) => e.name === name) || null;
+    // 小头像在 graph.bin / graph 目录里，不在 graph_bs.bin；按全量归档查。
+    const findAny = (name) => {
+      for (const archive of state.raw) {
+        const entry = archive.entries.find((e) => e.name === name);
+        if (entry) return { entry, archive };
+      }
+      return null;
+    };
     const offsetX = (e) => (e.offsetX == null ? e.faceX || 0 : e.offsetX);
     const offsetY = (e) => (e.offsetY == null ? e.faceY || 0 : e.offsetY);
-    const bodyOf = (e) => ({
-      entry: entryOf(e), w: e.w, h: e.h,
+    const bodyOf = (e, archivePath) => ({
+      entry: entryOf(e, archivePath), w: e.w, h: e.h,
       offsetX: offsetX(e), offsetY: offsetY(e),
       pivotX: e.pivotX || 0, pivotY: e.pivotY || 0,
     });
-    const sheetOf = (e) => ({
-      entry: entryOf(e), cellW: e.w, cellH: e.h, cells: e.cells || 1, cols: 6,
+    const sheetOf = (e, archivePath) => ({
+      entry: entryOf(e, archivePath), cellW: e.w, cellH: e.h, cells: e.cells || 1, cols: 6,
       faceX: offsetX(e), faceY: offsetY(e),
       pivotX: e.pivotX || 0, pivotY: e.pivotY || 0,
     });
+    const pad2 = (n) => String(Math.max(0, Number(n) || 0)).padStart(2, '0');
     const addPose = (g, no, name) => {
       const i = g.poseNos.indexOf(no);
       if (i < 0) {
@@ -138,6 +147,8 @@
           sheets: {},
           bodyVariants: {},
           sheetVariants: {},
+          avatars: {},
+          avatarSheets: {},
         };
         chars.set(key, g);
       }
@@ -145,10 +156,10 @@
       addCloth(g, row.cloth, row.clothName);
       const k = row.pose + '|' + row.cloth;
       const body = row.body ? findEntry(row.body) : null;
-      if (body) g.bodies[k] = bodyOf(body);
+      if (body) g.bodies[k] = bodyOf(body, a.path);
       const sheet = row.sheet ? findEntry(row.sheet) : null;
       if (sheet) {
-        const sh = sheetOf(sheet);
+        const sh = sheetOf(sheet, a.path);
         if (row.faces != null) sh.cells = row.faces;
         g.sheets[k] = sh;
       }
@@ -161,15 +172,25 @@
       // 实机 l 值：0=L，-1=U，1=默认，2=S；缺变体回退默认。
       [['0', 'L'], ['-1', 'U'], ['2', 'S']].forEach(([lv, suffix]) => {
         const vBody = bodyStem ? findEntry(bodyStem + suffix) : null;
-        if (vBody) g.bodyVariants[k][lv] = bodyOf(vBody);
+        if (vBody) g.bodyVariants[k][lv] = bodyOf(vBody, a.path);
         const sheetName = sheetStem ? sheetStem.replace(/(_表情)$/, suffix + '$1') : '';
         const vSheet = sheetName ? findEntry(sheetName) : null;
         if (vSheet) {
-          const sh = sheetOf(vSheet);
+          const sh = sheetOf(vSheet, a.path);
           if (row.faces != null) sh.cells = row.faces;
           g.sheetVariants[k][lv] = sh;
         }
       });
+      // 小头像：graph/020103W + 020103W_F；也允许映射表写 avatar / avatar_sheet 覆盖。
+      const smallName = row.avatar || pad2(row.cha) + pad2(row.pose) + pad2(row.cloth) + 'W';
+      const smallHit = smallName ? findAny(smallName) : null;
+      if (smallHit) g.avatars[k] = bodyOf(smallHit.entry, smallHit.archive.path);
+      const smallSheetName = row.avatarSheet || (smallName ? smallName + '_F' : '');
+      const smallSheetHit = smallSheetName ? findAny(smallSheetName) : null;
+      if (smallSheetHit) {
+        const sh = sheetOf(smallSheetHit.entry, smallSheetHit.archive.path);
+        g.avatarSheets[k] = sh;
+      }
     });
 
     let out = [...chars.values()].filter(

@@ -20,6 +20,8 @@ extraResources:
     to: agent/cli/src/app/core.js
   - from: src/app/types.js
     to: agent/cli/src/app/types.js
+  - from: src/app/project-settings.js
+    to: agent/cli/src/app/project-settings.js
   - from: src/mapping.js
     to: agent/cli/src/mapping.js
   - from: node_modules/@iarna/toml

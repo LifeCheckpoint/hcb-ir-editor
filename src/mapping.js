@@ -85,6 +85,9 @@
         name: str(row.name),
         body: str(row.body),
         sheet: str(row.sheet),
+        // 小头像可选显式接线；不写时按 cha/pose/cloth 推 020103W / 020103W_F。
+        avatar: str(row.avatar),
+        avatarSheet: str(row.avatar_sheet),
         faces,
       };
       out.sprites.push(hit);

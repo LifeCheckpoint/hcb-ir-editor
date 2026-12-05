@@ -9,6 +9,7 @@
   const imageCache = new Map();
   const compositeCache = new Map();
   const tintCache = new Map();
+  const avatarCache = new Map();
   const stats = { renders: 0, canvasResizes: 0, overlayRebuilds: 0 };
 
   function el(tag, cls) {
@@ -111,6 +112,22 @@
       }
     }
     return spriteComposite(layer, body, sheet);
+  }
+
+  /* 小头像走 DOM 消息框，先在 canvas 里把身体 + 表情合成好，再转成 img。 */
+  async function avatarDataUrl(avatar) {
+    if (!avatar || !avatar.entry) return null;
+    const key = [
+      avatar.entry.path, avatar.entry.offset,
+      avatar.sheet && avatar.sheet.entry && avatar.sheet.entry.path,
+      avatar.sheet && avatar.sheet.entry && avatar.sheet.entry.offset,
+      avatar.face, avatar.w, avatar.h,
+    ].join('|');
+    if (avatarCache.has(key)) return avatarCache.get(key);
+    const image = await spriteImage(avatar);
+    const url = image ? image.toDataURL('image/png') : null;
+    if (url) cacheSet(avatarCache, key, url, 8);
+    return url;
   }
 
   function placeholder(ctx, x, y, w, h, label) {
@@ -277,11 +294,19 @@
     return Number.isFinite(n) ? Math.max(0, Math.min(3000, n)) : 300;
   }
 
-  function makeMessageBox(message) {
-    const box = el('div', 'stage__box');
+  function makeMessageBox(message, avatarSrc) {
+    const box = el('div', 'stage__box' + (avatarSrc ? ' has-avatar' : ''));
     if (message.mode === 'middle') box.classList.add('is-middle');
     if (!message.boxVisible) box.classList.add('is-bare');
-    box.innerHTML = '<div class="stage__message">' + messageHtml(message) + '</div>';
+    if (avatarSrc) {
+      const avatar = el('img', 'stage__avatar');
+      avatar.src = avatarSrc;
+      avatar.alt = '';
+      box.appendChild(avatar);
+    }
+    const messageEl = el('div', 'stage__message');
+    messageEl.innerHTML = messageHtml(message);
+    box.appendChild(messageEl);
     return box;
   }
 
@@ -289,7 +314,7 @@
     const overlay = stage.querySelector('.stage__overlay');
     if (!overlay) return;
     const message = model.message || {};
-    const sig = JSON.stringify(message);
+    const sig = JSON.stringify(message) + '|' + (model.avatar ? model.avatar.key : '') + '|' + (model.avatarSrc ? model.avatarSrc.length : 0);
     if (stage.__messageSig === sig) return;
     stage.__messageSig = sig;
     stats.overlayRebuilds += 1;
@@ -301,7 +326,7 @@
     stage.style.setProperty('--stage-text-duration', duration + 'ms');
     const oldBox = overlay.querySelector('.stage__box');
 
-    if (!message.textVisible || (!message.text && !message.speaker)) {
+    if (!message.textVisible || (!message.text && !message.speaker && !model.avatarSrc)) {
       overlay.innerHTML = '';
       return;
     }
@@ -319,13 +344,13 @@
       oldBox.classList.add('is-text-out');
       window.setTimeout(() => {
         if (token !== stage.__textAnimToken) return;
-        mount(makeMessageBox(message), 'is-text-fade-in');
+        mount(makeMessageBox(message, model.avatarSrc), 'is-text-fade-in');
       }, Math.round(duration * 0.45));
       return;
     }
 
     overlay.innerHTML = '';
-    const box = makeMessageBox(message);
+    const box = makeMessageBox(message, model.avatarSrc);
     stage.__textEnterClass = duration > 0 ? (message.mode === 'middle' ? 'is-text-fade-in' : 'is-text-wipe') : '';
     if (stage.__textEnterClass) box.classList.add(stage.__textEnterClass);
     overlay.appendChild(box);
@@ -498,6 +523,8 @@
     stage.__motionFrame = { layers: model.layers.map(snapshotLayer) };
     if (model.cgRequested) placeholder(ctx, 0, 0, w, h, 'CG 缺失');
     drawSnow(ctx, model);
+
+    model.avatarSrc = model.avatar ? await avatarDataUrl(model.avatar) : null;
 
     if (model.screen === 'white' || model.screen === 'black') {
       ctx.save();

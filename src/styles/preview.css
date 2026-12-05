@@ -215,6 +215,10 @@
   transform: translateY(-50%);
 }
 
+.preview__stage .stage__box.has-avatar {
+  padding-left: 0;
+}
+
 .preview__stage .stage__box.is-bare {
   background: transparent;
   border-color: transparent;

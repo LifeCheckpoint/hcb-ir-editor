@@ -26,6 +26,50 @@ const TYPES = loadEditorTypes();
 const HCB_DSL = globalThis.HCB_DSL;
 let idSeq = 900;
 let mappingApi = null;
+let settingsApi = null;
+
+/* 复用编辑器的设置默认值/归一化，CLI 不复制一套范围规则。 */
+function getSettingsApi() {
+  if (settingsApi) return settingsApi;
+  const settingsFile = path.join(ROOT, 'src', 'app', 'project-settings.js');
+  let code;
+  try {
+    code = fs.readFileSync(settingsFile, 'utf8');
+  } catch (err) {
+    fail(EXIT.BAD_PROJECT, '缺少项目设置模块；请重新构建 Agent kit', {
+      file: settingsFile,
+      error: String(err.message || err),
+    });
+  }
+  const context = {
+    console,
+    document: {
+      querySelector() {
+        return null;
+      },
+      querySelectorAll() {
+        return [];
+      },
+      addEventListener() {},
+      removeEventListener() {},
+      createElement() {
+        return {};
+      },
+      body: { appendChild() {} },
+    },
+    localStorage: { getItem: () => null, setItem() {} },
+  };
+  context.window = context;
+  vm.createContext(context);
+  vm.runInContext(
+    code +
+      '\n;globalThis.__PS = { defaults: () => cloneProjectSettings(PROJECT_SETTINGS_DEFAULT), normalize: normalizeProjectSettings };',
+    context,
+    { filename: 'project-settings-vm.js' }
+  );
+  settingsApi = context.__PS;
+  return settingsApi;
+}
 
 /* 复用编辑器自己的映射表归一化/校验，避免 CLI 和界面各有一套规则。 */
 function getMappingApi() {
@@ -116,6 +160,21 @@ function writeProject(project, data, dryRun) {
   return { text, revision: revision(text) };
 }
 
+function writeNewProject(file, data, dryRun, force) {
+  const target = path.resolve(file);
+  if (fs.existsSync(target) && !force) {
+    fail(EXIT.BAD_PROJECT, '项目已经存在；换一个路径，或显式加 --force 覆盖', { file: target });
+  }
+  const text = JSON.stringify(data, null, 2) + '\n';
+  if (!dryRun) {
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    const tmp = target + '.tmp-' + process.pid;
+    fs.writeFileSync(tmp, text, 'utf8');
+    fs.renameSync(tmp, target);
+  }
+  return { text, revision: revision(text), file: target };
+}
+
 const EXIT = { OK: 0, USAGE: 2, BAD_PROJECT: 3, BAD_PATCH: 4, STALE: 5, RENDER: 6 };
 
 function usage() {
@@ -129,10 +188,18 @@ function usage() {
   hcb apply <project.hcbproj> --patch <patch.json|-> [--dry-run] [--json]
   hcb validate <project.hcbproj> [--json]
   hcb project <project.hcbproj> configure [--root <gameDir>] [--mapping <mapping.toml>] [--dry-run] [--json]
+  hcb project init <project.hcbproj> [--root <gameDir>] [--mapping <mapping.toml>] [--title <章节名>] [--scene <场景名>] [--label <标签>] [--force] [--dry-run] [--json]
+  hcb init <project.hcbproj> [--root <gameDir>] [--mapping <mapping.toml>] [--title <章节名>] [--scene <场景名>] [--label <标签>] [--force] [--dry-run] [--json]
+  hcb import <script.txt|-> --out <project.hcbproj> [--root <gameDir>] [--mapping <mapping.toml>] [--title <章节名>] [--encoding auto|utf-8|gbk|shift_jis|utf-16le] [--force] [--dry-run] [--json]
+  hcb chapter add <project.hcbproj> [--title <章节名>] [--id <chapterId>] [--scene <场景名>] [--label <标签>] [--no-label] [--dry-run] [--json]
+  hcb scene add <project.hcbproj> [--chapter <chapterId>] [--title <场景名>] [--id <sceneId>] [--no <Sxx>] [--after <sceneId>] [--label <标签>] [--no-label] [--dry-run] [--json]
+  hcb settings get <project.hcbproj> [--json]
+  hcb settings set <project.hcbproj> --set <key>=<value> [--set <key>=<value> ...] [--dry-run] [--json]
   hcb mapping <project.hcbproj> refresh [--dry-run] [--json]
   hcb mapping <project.hcbproj> check [--assets] [--json]
   hcb assets <project.hcbproj> list --kind bg|cg|sprite [--limit 100] [--json]
   hcb assets <project.hcbproj> inspect <bg:id|cg:name|sprite:cha:pose:cloth> [--json]
+  hcb assets scan <project.hcbproj> [--kind sprite|bg|cg|ui|audio|voice|all] [--query <text>] [--limit 200] [--cursor 0] [--json]
   hcb render <project.hcbproj> --block <blockId> --out <preview.png> [--width 1280] [--json]
   hcb render <project.hcbproj> --scene <sceneId> --out <preview.png> [--width 1280] [--json]
   hcb render <project.hcbproj> --asset bg:500|cg:CG01|sprite:3:1:0 --out <preview.png> [--json]
@@ -142,6 +209,8 @@ function usage() {
   - project 是 .hcbproj；patch 是 JSON，格式见 skills/hcb-ir-editor/references/patch.md
   - 写入是 tmp + rename 原子替换；apply 失败不会改文件
   - revision 是项目文件内容的 sha256；patch 里可带 baseRevision 防覆盖
+  - project init / import 默认不覆盖已有文件；显式 --force 才覆盖
+  - assets scan 读原始归档条目，不依赖映射表；映射表命令只读映射
   - render 会调用隐藏 Electron 渲染，输出 PNG 和 JSON 元数据
 `;
 }
@@ -161,8 +230,15 @@ function parseArgs(argv) {
       continue;
     }
     const key = a.slice(2);
-    if (key === 'json' || key === 'dry-run' || key === 'data' || key === 'help' || key === 'assets') {
+    if (key === 'json' || key === 'dry-run' || key === 'data' || key === 'help' || key === 'assets' ||
+        key === 'force' || key === 'no-label') {
       args[key] = true;
+      continue;
+    }
+    if (key === 'set') {
+      if (!Array.isArray(args.set)) args.set = [];
+      if (i + 1 >= argv.length) fail(EXIT.USAGE, `参数 ${a} 缺少值`);
+      args.set.push(argv[++i]);
       continue;
     }
     if (i + 1 >= argv.length) fail(EXIT.USAGE, `参数 ${a} 缺少值`);
@@ -512,6 +588,426 @@ function projectConfigure(project, args) {
       path: working.mapping.path || '',
       counts: mappingCounts(working.mapping.data),
     } : null,
+  };
+}
+
+function projectInitCommand(args, explicitFile) {
+  const file = explicitFile || args._[2];
+  if (!file) fail(EXIT.USAGE, 'project init 需要 project.hcbproj');
+  const target = path.resolve(file);
+  if (fs.existsSync(target) && !args.force) {
+    fail(EXIT.BAD_PROJECT, '项目已经存在；换一个路径，或显式加 --force 覆盖', { file: target });
+  }
+  const title = args.title || '未命名章节';
+  const sceneTitle = args.scene || 'S01 开头';
+  const label = args.label || 'start';
+  const settings = getSettingsApi().defaults();
+  const data = {
+    format: 'hcb-ir/project',
+    version: 2,
+    game: { root: args.root ? path.resolve(args.root) : '' },
+    settings,
+    story: {
+      chapters: [
+        {
+          id: 'ch-1',
+          no: '01',
+          title,
+          route: '',
+          status: 'wip',
+          scenes: [
+            {
+              id: 's-1',
+              no: 'S01',
+              title: sceneTitle,
+              where: '',
+              blocks: [{ id: 'b-1', type: 'label', data: { name: label } }],
+            },
+          ],
+        },
+      ],
+    },
+    bindings: [],
+    ui: {},
+  };
+  if (args.mapping) data.mapping = readMappingFile(args.mapping);
+  const saved = writeNewProject(target, data, args['dry-run'], args.force);
+  return {
+    ok: true,
+    dryRun: !!args['dry-run'],
+    project: saved.file,
+    revision: saved.revision,
+    chapter: { id: 'ch-1', title },
+    scene: { id: 's-1', title: sceneTitle },
+    block: { id: 'b-1', type: 'label', name: label },
+    game: { root: data.game.root },
+    mapping: data.mapping
+      ? { name: data.mapping.name, path: data.mapping.path, counts: mappingCounts(data.mapping.data) }
+      : null,
+  };
+}
+
+function bindingsFromSections(sections) {
+  const out = [];
+  const seen = new Set();
+  (sections || []).forEach((section) =>
+    (section.blocks || []).forEach((block) => {
+      const d = block.data || {};
+      if (block.type === 'bgload' && d.id !== '' && d.id != null && !seen.has('bg:' + d.id)) {
+        seen.add('bg:' + d.id);
+        out.push({ name: d.name || d.file || '背景 ' + d.id, call: '[bg,' + d.id + ']', note: '' });
+      } else if (block.type === 'cgload' && d.name && !seen.has('cg:' + d.name)) {
+        seen.add('cg:' + d.name);
+        out.push({ name: d.name, call: '[cg,' + d.name + ']', note: '' });
+      }
+    })
+  );
+  return out;
+}
+
+function usedStoryIds(project) {
+  const ids = new Set();
+  const walk = (blocks) => {
+    (blocks || []).forEach((block) => {
+      ids.add(String(block.id));
+      if (block.children) walk(block.children);
+    });
+  };
+  (project.data.story.chapters || []).forEach((chapter) => {
+    ids.add(String(chapter.id));
+    (chapter.scenes || []).forEach((scene) => {
+      ids.add(String(scene.id));
+      walk(scene.blocks);
+    });
+  });
+  return ids;
+}
+
+function uniqueId(prefix, used) {
+  let n = 1;
+  while (used.has(prefix + '-' + n)) n += 1;
+  const id = prefix + '-' + n;
+  used.add(id);
+  return id;
+}
+
+function importBlocks(list, used) {
+  return (list || []).map((src) => {
+    const block = { id: uniqueId('b', used), type: src.type, data: JSON.parse(JSON.stringify(src.data || {})) };
+    if (src.extra && src.extra.length) block.extra = src.extra.slice();
+    if (src.children && src.children.length) block.children = importBlocks(src.children, used);
+    return block;
+  });
+}
+
+function importCommand(args) {
+  const source = args._[1];
+  const out = args.out;
+  if (!source || !out) fail(EXIT.USAGE, 'import 需要 <script.txt|-> 和 --out <project.hcbproj>');
+  const target = path.resolve(out);
+  if (fs.existsSync(target) && !args.force) {
+    fail(EXIT.BAD_PROJECT, '输出项目已经存在；换一个路径，或显式加 --force 覆盖', { file: target });
+  }
+  let buf;
+  try {
+    buf = source === '-' ? fs.readFileSync(0) : fs.readFileSync(path.resolve(source));
+  } catch (err) {
+    fail(EXIT.BAD_PROJECT, '读不到脚本：' + source, { error: String(err.message || err) });
+  }
+  const decoded = HCB_DSL.decode(buf, args.encoding || 'auto');
+  if (decoded.error) fail(EXIT.BAD_PROJECT, decoded.error, { encoding: args.encoding || 'auto' });
+  const parsed = HCB_DSL.parse(decoded.text);
+  const hasKnownBlock = parsed.sections.some((section) =>
+    (section.blocks || []).some((block) => block.type !== 'custom' && block.type !== 'note')
+  );
+  if (!parsed.sections.length || !parsed.stats.blocks || !hasKnownBlock) {
+    fail(EXIT.BAD_PROJECT, '脚本里没有识别到已知块；编译后的 .hcb 请用编辑器导入，CLI import 只收 DSL/文本', {
+      encoding: decoded.encoding,
+      stats: parsed.stats,
+    });
+  }
+
+  const used = new Set();
+  const chapterId = uniqueId('ch', used);
+  const title = args.title || (source === '-' ? '导入的脚本' : path.basename(source, path.extname(source)));
+  const scenes = parsed.sections.map((section, i) => {
+    const sceneId = uniqueId('s', used);
+    const blocks = importBlocks(section.blocks, used);
+    const sceneTitle = section.title || section.label || 'S' + String(i + 1).padStart(2, '0');
+    return {
+      id: sceneId,
+      no: 'S' + String(i + 1).padStart(2, '0'),
+      title: sceneTitle,
+      where: '',
+      blocks,
+    };
+  });
+  const data = {
+    format: 'hcb-ir/project',
+    version: 2,
+    game: { root: args.root ? path.resolve(args.root) : '' },
+    settings: getSettingsApi().defaults(),
+    story: {
+      chapters: [
+        {
+          id: chapterId,
+          no: '01',
+          title,
+          route: '导入',
+          status: 'wip',
+          scenes,
+        },
+      ],
+    },
+    bindings: bindingsFromSections(parsed.sections),
+    ui: {},
+  };
+  if (args.mapping) data.mapping = readMappingFile(args.mapping);
+  const saved = writeNewProject(target, data, args['dry-run'], args.force);
+  return {
+    ok: true,
+    dryRun: !!args['dry-run'],
+    project: saved.file,
+    revision: saved.revision,
+    encoding: decoded.encoding || '',
+    stats: parsed.stats,
+    chapter: { id: chapterId, title },
+    scenes: scenes.map((s) => ({ id: s.id, title: s.title, blocks: s.blocks.length })),
+    blockCount: scenes.reduce((n, s) => n + s.blocks.length, 0),
+    bindings: data.bindings.length,
+    game: { root: data.game.root },
+    mapping: data.mapping
+      ? { name: data.mapping.name, path: data.mapping.path, counts: mappingCounts(data.mapping.data) }
+      : null,
+    warnings: parsed.stats.unknownLines
+      ? ['有 ' + parsed.stats.unknownLines + ' 行没识别成已知块，已保留为 custom']
+      : [],
+  };
+}
+
+function chapterAddCommand(project, args) {
+  ensureBaseRevision(project, args);
+  const working = JSON.parse(JSON.stringify(project.data));
+  const used = usedStoryIds(project);
+  if (args.id && used.has(String(args.id))) fail(EXIT.BAD_PROJECT, '章节 ID 已存在：' + args.id);
+  const chapterId = args.id ? String(args.id) : uniqueId('ch', used);
+  used.add(chapterId);
+  const title = args.title || '新章节';
+  const sceneId = uniqueId('s', used);
+  const sceneTitle = args.scene || 'S01 开头';
+  const blocks = [];
+  if (!args['no-label']) blocks.push({ id: uniqueId('b', used), type: 'label', data: { name: args.label || 'scene-' + sceneId } });
+  const chapter = {
+    id: chapterId,
+    no: args.no || String((working.story.chapters || []).length + 1).padStart(2, '0'),
+    title,
+    route: '',
+    status: 'wip',
+    scenes: [
+      { id: sceneId, no: 'S01', title: sceneTitle, where: '', blocks },
+    ],
+  };
+  working.story.chapters = working.story.chapters || [];
+  working.story.chapters.push(chapter);
+  const saved = writeProject(project, working, args['dry-run']);
+  return {
+    ok: true,
+    dryRun: !!args['dry-run'],
+    revision: saved.revision,
+    changed: [chapterId, sceneId, ...blocks.map((b) => b.id)],
+    chapter: { id: chapterId, title },
+    scene: { id: sceneId, title: sceneTitle },
+  };
+}
+
+function sceneAddCommand(project, args) {
+  ensureBaseRevision(project, args);
+  const chapters = project.data.story.chapters || [];
+  let chapter = args.chapter ? chapters.find((c) => String(c.id) === String(args.chapter)) : null;
+  if (!chapter && !args.chapter && chapters.length === 1) chapter = chapters[0];
+  if (!chapter) {
+    fail(EXIT.BAD_PROJECT, 'scene add 需要 --chapter，或项目只有一个章节', {
+      chapters: chapters.map((c) => ({ id: c.id, title: c.title })),
+    });
+  }
+  const working = JSON.parse(JSON.stringify(project.data));
+  const wc = (working.story.chapters || []).find((c) => String(c.id) === String(chapter.id));
+  const used = usedStoryIds(project);
+  if (args.id && used.has(String(args.id))) fail(EXIT.BAD_PROJECT, '场景 ID 已存在：' + args.id);
+  const sceneId = args.id ? String(args.id) : uniqueId('s', used);
+  used.add(sceneId);
+  const title = args.title || '新场景';
+  const no = args.no || 'S' + String((wc.scenes || []).length + 1).padStart(2, '0');
+  const blocks = [];
+  if (!args['no-label']) blocks.push({ id: uniqueId('b', used), type: 'label', data: { name: args.label || 'scene-' + sceneId } });
+  const scene = { id: sceneId, no, title, where: '', blocks };
+  const list = wc.scenes || (wc.scenes = []);
+  if (args.after) {
+    const at = list.findIndex((s) => String(s.id) === String(args.after));
+    if (at < 0) fail(EXIT.BAD_PROJECT, 'after 场景不存在：' + args.after, { scenes: list.map((s) => s.id) });
+    list.splice(at + 1, 0, scene);
+  } else {
+    list.push(scene);
+  }
+  const saved = writeProject(project, working, args['dry-run']);
+  return {
+    ok: true,
+    dryRun: !!args['dry-run'],
+    revision: saved.revision,
+    changed: [sceneId, ...blocks.map((b) => b.id)],
+    chapter: { id: wc.id, title: wc.title },
+    scene: { id: sceneId, title, no },
+  };
+}
+
+function parseSettingValue(text) {
+  const raw = String(text == null ? '' : text).trim();
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  if (raw === 'null') return null;
+  if (/^-?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i.test(raw)) return Number(raw);
+  if ((raw[0] === '{' && raw[raw.length - 1] === '}') || (raw[0] === '[' && raw[raw.length - 1] === ']')) {
+    try {
+      return JSON.parse(raw);
+    } catch (_) {
+      return raw;
+    }
+  }
+  if (raw[0] === '"' && raw[raw.length - 1] === '"') {
+    try {
+      return JSON.parse(raw);
+    } catch (_) {
+      return raw;
+    }
+  }
+  return raw;
+}
+
+function setSettingPath(obj, key, value) {
+  const parts = String(key || '').split('.');
+  if (!parts.length || parts.some((p) => !p || p === '__proto__' || p === 'constructor' || p === 'prototype')) {
+    fail(EXIT.BAD_PATCH, 'settings 路径不合法：' + key);
+  }
+  let cur = obj;
+  for (let i = 0; i < parts.length - 1; i += 1) {
+    const part = parts[i];
+    if (!cur[part] || typeof cur[part] !== 'object' || Array.isArray(cur[part])) cur[part] = {};
+    cur = cur[part];
+  }
+  cur[parts[parts.length - 1]] = value;
+}
+
+function hasSettingPath(obj, key) {
+  let cur = obj;
+  for (const part of String(key || '').split('.')) {
+    if (!cur || typeof cur !== 'object' || !(part in cur)) return false;
+    cur = cur[part];
+  }
+  return true;
+}
+
+function settingsCommand(project, args) {
+  const action = args._[1];
+  if (action !== 'get' && action !== 'set') fail(EXIT.USAGE, 'settings 需要 get 或 set');
+  const api = getSettingsApi();
+  if (action === 'get') {
+    return { ok: true, revision: project.rev, settings: api.normalize(project.data.settings || {}) };
+  }
+  ensureBaseRevision(project, args);
+  const assignments = Array.isArray(args.set) ? args.set : args.set ? [args.set] : [];
+  if (!assignments.length) fail(EXIT.USAGE, 'settings set 需要至少一个 --set key=value');
+  const working = JSON.parse(JSON.stringify(project.data));
+  const next = api.normalize(working.settings || {});
+  const changed = [];
+  assignments.forEach((item) => {
+    const eq = String(item).indexOf('=');
+    if (eq <= 0) fail(EXIT.BAD_PATCH, '--set 需要 key=value：' + item);
+    const key = String(item).slice(0, eq).trim();
+    const value = parseSettingValue(String(item).slice(eq + 1));
+    setSettingPath(next, key, value);
+    changed.push(key);
+  });
+  working.settings = api.normalize(next);
+  const unsupported = changed.filter((key) => !hasSettingPath(working.settings, key));
+  if (unsupported.length) {
+    fail(EXIT.BAD_PATCH, 'settings 不支持这些键：' + unsupported.join(', '), { supported: Object.keys(working.settings) });
+  }
+  const saved = writeProject(project, working, args['dry-run']);
+  return {
+    ok: true,
+    dryRun: !!args['dry-run'],
+    revision: saved.revision,
+    changed,
+    settings: working.settings,
+  };
+}
+
+const SCAN_KINDS = {
+  sprite: ['graph_bs'],
+  bg: ['graph_bg'],
+  cg: ['graph_vis', 'graph_vish'],
+  ui: ['graph', 'graph_sd'],
+  audio: ['bgm', 'se', 'se_env', 'se_sys'],
+  voice: ['voice'],
+  all: null,
+};
+
+function assetsScanCommand(project, args) {
+  const root = (project.data.game && project.data.game.root) || '';
+  if (!root) fail(EXIT.BAD_PROJECT, '项目没有 game.root，先 project configure --root');
+  const kind = String(args.kind || 'all').toLowerCase();
+  if (!Object.prototype.hasOwnProperty.call(SCAN_KINDS, kind)) {
+    fail(EXIT.USAGE, '--kind 需要 sprite|bg|cg|ui|audio|voice|all');
+  }
+  let scan;
+  try {
+    scan = scanDirectory(root);
+  } catch (err) {
+    fail(EXIT.BAD_PROJECT, '扫描游戏目录失败：' + root, { error: String(err.message || err) });
+  }
+  const wanted = SCAN_KINDS[kind];
+  const category = (file) => {
+    const base = path.basename(String(file || '')).replace(/\.bin$/i, '');
+    if (base === 'graph_bs') return 'sprite';
+    if (base === 'graph_bg') return 'bg';
+    if (base === 'graph_vis' || base === 'graph_vish') return 'cg';
+    if (base === 'graph' || base === 'graph_sd') return 'ui';
+    if (base === 'bgm' || base.startsWith('se')) return 'audio';
+    if (base === 'voice') return 'voice';
+    return 'other';
+  };
+  const entries = [];
+  (scan.archives || []).forEach((archive) => {
+    const base = path.basename(String(archive.file || '')).replace(/\.bin$/i, '');
+    if (wanted && !wanted.includes(base)) return;
+    (archive.entries || []).forEach((entry) => {
+      if (kind !== 'all' && category(archive.file) !== kind) return;
+      entries.push({
+        name: entry.name,
+        archive: archive.file,
+        kind: category(archive.file),
+        size: entry.size,
+        w: entry.w || null,
+        h: entry.h || null,
+        type: entry.type == null ? null : entry.type,
+        cells: entry.cells == null ? null : entry.cells,
+      });
+    });
+  });
+  const query = String(args.query || '').trim().toLowerCase();
+  const filtered = query ? entries.filter((e) => String(e.name).toLowerCase().includes(query)) : entries;
+  const cursor = Math.max(0, Number(args.cursor) || 0);
+  const limit = Math.max(1, Math.min(1000, Number(args.limit) || 200));
+  const slice = filtered.slice(cursor, cursor + limit);
+  return {
+    ok: true,
+    root,
+    kind,
+    total: filtered.length,
+    cursor,
+    nextCursor: cursor + slice.length < filtered.length ? String(cursor + slice.length) : null,
+    entries: slice,
+    archives: (scan.archives || []).length,
   };
 }
 
@@ -913,7 +1409,7 @@ function docsCommand() {
   ].filter(Boolean);
   const base = candidates.find((dir) => fs.existsSync(path.join(dir, 'SKILL.md')));
   if (!base) fail(EXIT.USAGE, '找不到 Agent skill 文档', { candidates });
-  const refs = ['story-editing', 'cli', 'dsl', 'patch', 'project-model', 'recipes'];
+  const refs = ['from-zero', 'blocks', 'mapping', 'story-editing', 'cli', 'dsl', 'patch', 'project-model', 'recipes'];
   const references = {};
   refs.forEach((name) => {
     const file = path.join(base, 'references', name + '.md');
@@ -1025,6 +1521,24 @@ function main() {
   let result;
   if (cmd === 'docs') {
     result = docsCommand();
+  } else if (cmd === 'import') {
+    result = importCommand(args);
+  } else if (cmd === 'init') {
+    result = projectInitCommand(args, args._[1]);
+  } else if (cmd === 'project' && args._[1] === 'init') {
+    result = projectInitCommand(args);
+  } else if (cmd === 'chapter' && args._[1] === 'add') {
+    if (!args._[2]) fail(EXIT.USAGE, 'chapter add 缺少 project.hcbproj');
+    result = chapterAddCommand(loadProject(path.resolve(args._[2])), args);
+  } else if (cmd === 'scene' && args._[1] === 'add') {
+    if (!args._[2]) fail(EXIT.USAGE, 'scene add 缺少 project.hcbproj');
+    result = sceneAddCommand(loadProject(path.resolve(args._[2])), args);
+  } else if (cmd === 'settings') {
+    if (!args._[2]) fail(EXIT.USAGE, 'settings 缺少 project.hcbproj');
+    result = settingsCommand(loadProject(path.resolve(args._[2])), args);
+  } else if (cmd === 'assets' && args._[1] === 'scan') {
+    if (!args._[2]) fail(EXIT.USAGE, 'assets scan 缺少 project.hcbproj');
+    result = assetsScanCommand(loadProject(path.resolve(args._[2])), args);
   } else {
     const projectFile = args._[1];
     if (!projectFile) fail(EXIT.USAGE, '缺少 project.hcbproj');
@@ -1034,7 +1548,7 @@ function main() {
     else if (cmd === 'find') result = findCommand(project, args);
     else if (cmd === 'validate') result = validate(project);
     else if (cmd === 'project') {
-      if (args._[2] !== 'configure') fail(EXIT.USAGE, 'project 需要 configure');
+      if (args._[2] !== 'configure') fail(EXIT.USAGE, 'project 需要 configure 或 init');
       result = projectConfigure(project, args);
     } else if (cmd === 'mapping') {
       const action = args._[2];
@@ -1045,7 +1559,7 @@ function main() {
       const action = args._[2];
       if (action === 'list') result = assetsCommand(project, args);
       else if (action === 'inspect') result = assetInspect(project, args._[3]);
-      else fail(EXIT.USAGE, 'assets 需要 list 或 inspect');
+      else fail(EXIT.USAGE, 'assets 需要 list、inspect 或 scan');
     } else if (cmd === 'render') result = renderCommand(project, args);
     else if (cmd === 'apply') {
       let patch;

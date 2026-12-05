@@ -33,6 +33,26 @@
 }
 ```
 
+## 设置
+
+`settings` 是项目级舞台参数。`project init` / `import` 会写入编辑器默认值；已有项目用 `hcb settings get` / `hcb settings set` 查看和修改。手工骨架可以留空 `{}`，编辑器会按默认值补齐：
+
+```json
+{
+  "stage": { "width": 1280, "height": 720, "bottom": 0, "anchors": { "l": 305, "m": 640, "r": 975 } },
+  "depth": { "sprite": 1000, "background": 2000, "backgroundFactor": 2050, "cg": 2000 },
+  "image": { "zoom": 100 },
+  "sprite": { "height": 76, "maxWidth": 36, "focal": 1000, "anchorY": 21, "pivotX": 0, "pivotY": 0 },
+  "preview": { "easing": "linear", "motionBlur": 40, "textDuration": 300 }
+}
+```
+
+- `stage.width/height` 是游戏设计分辨率；本作是 1280×720。不要按预览窗口大小写。
+- `stage.anchors.l/m/r` 是 `bs.pos` 左/中/右的横向锚点。
+- `depth.backgroundFactor` 是背景投影系数，和背景 z 不是同一个数。
+- `preview.textDuration` 是对话文字动画时长。
+- 要改这些值，用 `hcb settings set`；不要在用 `apply` 改剧情时顺手手改 `settings`。
+
 ## 块
 
 ```json
@@ -49,7 +69,7 @@
 - `type`：原语名，具体字段见 [DSL 与块字段](dsl.md)。
 - `data`：字段对象，键名和 DSL 参数一一对应。
 - `extra`：导入时识别不了的尾部参数。`update` 不会改动它；`replaceDsl` 会按新 DSL 重新生成，修改时要确认尾参仍在。
-- `children`：`if`、`sel` 等控制块的子块。
+- `children`：`if`、`sel` 等控制块的子块。`scene --data` 会把它们按深度优先展开；`apply` 的 `insert` 不能给新块带 `children`，只能插到已有子块所在的那一层。
 
 ## 场景内容
 

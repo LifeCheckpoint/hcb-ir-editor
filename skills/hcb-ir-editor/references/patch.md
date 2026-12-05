@@ -33,6 +33,19 @@
 
 也可以用 `beforeId` 定位。`block.id` 可以省略，CLI 会自动分配 `b-N`。`block` 必须有已知的 `type`，并且能生成合法 DSL。
 
+多个 `insert` 共用同一个 `afterId` 时，后插入的会排在前一个前面。要按 A → B 的顺序插，先插 A，拿到/指定 A 的 ID，再让 B 的 `afterId` 指向 A。
+
+如果要在**一个 patch** 里连着插 A、B，给 A 显式写 `block.id`，B 用这个 ID 当 `afterId`：
+
+```json
+[
+  { "op": "insert", "afterId": "b-123", "block": { "id": "b-new-a", "type": "cha", "data": { "name": "春", "show": "春", "voice": "" } } },
+  { "op": "insert", "afterId": "b-new-a", "block": { "type": "dia", "data": { "text": "新台词。" } } }
+]
+```
+
+自动分配的 ID 在同一个 patch 里拿不到，所以不能先省略 `id` 再在下一个 op 引用它。
+
 ## delete
 
 ```json

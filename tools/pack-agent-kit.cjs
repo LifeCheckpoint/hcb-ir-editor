@@ -102,6 +102,9 @@ function createKit(portable, options) {
   if (!fs.existsSync(path.join(unpacked, 'resources', 'agent', 'cli', 'bin', 'hcb.cjs'))) {
     throw new Error('win-unpacked 不包含 Agent resources；请用当前 electron-builder 构建：' + unpacked);
   }
+  if (!fs.existsSync(path.join(unpacked, 'resources', 'agent', 'cli', 'src', 'app', 'project-settings.js'))) {
+    throw new Error('Agent resources 缺少 project-settings.js；请重新构建：' + unpacked);
+  }
   const name = `hcb-ir-editor-${version}-agent-kit`;
   const zip = path.join(outDir, name + '.zip');
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'hcb-agent-kit-'));

@@ -41,6 +41,12 @@ function multiFieldNode(field, picked) {
   const ctl = stacked ? wrap : el('div', 'field__ctl');
   const done = () => {
     if (!stacked) wrap.appendChild(ctl);
+    if (field.disabled && picked.every(({ block }) => field.disabled(block.data || {}))) {
+      wrap.classList.add('field--disabled');
+      wrap.querySelectorAll('input,button,select,textarea').forEach((ctlEl) => {
+        ctlEl.disabled = true;
+      });
+    }
     return wrap;
   };
   const same = multiSame(picked, field.key);
@@ -75,6 +81,7 @@ function multiFieldNode(field, picked) {
       if (field.min != null) inp.min = field.min;
       if (field.max != null) inp.max = field.max;
       if (field.step != null) inp.step = field.step;
+      if (fieldScrubs(field)) bindNumberScrub(inp);
     }
     inp.addEventListener('input', () => commit(inp.value === '' ? '' : Number(inp.value), false));
     inp.addEventListener('change', () => renderInspector());
@@ -97,6 +104,7 @@ function multiFieldNode(field, picked) {
       inp.value = raw == null ? '' : raw;
       inp.placeholder = sameKey ? ((field.places || [])[i] || key) : '多个值';
       inp.title = (field.places || [])[i] || key;
+      if (numeric && fieldScrubs(field, key)) bindNumberScrub(inp);
       inp.addEventListener('input', () => commitMulti(picked, key, inp.value === '' ? '' : Number(inp.value), false));
       inp.addEventListener('change', () => renderInspector());
       box.appendChild(inp);

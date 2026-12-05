@@ -4,9 +4,19 @@
 
 'use strict';
 
-const APP_VERSION = '0.7.0';
+const APP_VERSION = '0.8.0';
 
 const CHANGELOG = [
+  {
+    version: '0.8.0',
+    date: '2026-12-06',
+    items: [
+      '数值输入框支持左右拖动：普通拖动以 10 为单位，按住 Ctrl 以 1 为单位；单击仍可输入，编号类字段保持文本框。',
+      '小头像模式：bs.l = -10 时按 cha / pose / cloth 自动找 graph/{cha:02}{pose:02}{cloth:02}W 和 _F，映射表可用 avatar / avatar_sheet 覆盖。',
+      'Agent CLI 新增 project init / import / chapter add / scene add / settings get / settings set / assets scan。',
+      '补齐从零建项目、块字段和映射表文档；Agent kit 会一并打包项目设置模块。',
+    ],
+  },
   {
     version: '0.7.0',
     date: '2026-12-04',

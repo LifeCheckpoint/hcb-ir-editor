@@ -25,8 +25,10 @@ hcb outline
 → 查看 PNG
 ```
 
+没有项目时用 `hcb project init` 或 `hcb import`；加章节/场景用 `hcb chapter add` / `hcb scene add`；改舞台设置用 `hcb settings set`；查原始归档条目用 `hcb assets scan`。
+
 不要通过鼠标点击、截图坐标或直接改 `.hcbproj` 的 `story` 来编辑剧情。  
-剧情写入用 `apply`；资源根和映射表用 `project configure` / `mapping refresh`。它们都使用临时文件 + rename，失败不会改项目。  
+剧情写入用 `apply`；章节/场景结构用 `chapter add` / `scene add`；资源根和映射表用 `project configure` / `mapping refresh`。它们都使用临时文件 + rename，失败不会改项目。
 改完 `.toml` 必须 `mapping refresh`，否则项目里的映射快照还是旧的。  
 `render` 输出 PNG，但图片查看使用宿主已有工具，不要新增图片工具。
 

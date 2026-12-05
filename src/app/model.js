@@ -83,6 +83,7 @@
   const mapCg = (name) => (window.MAPPING ? window.MAPPING.cg(name) : null);
   const mapAudio = (kind, no) => (window.MAPPING ? window.MAPPING.audio(kind, no) : null);
   const mapVoice = (no) => (window.MAPPING ? window.MAPPING.voice(no) : null);
+  const pad2 = (n) => String(Math.max(0, Number(n) || 0)).padStart(2, '0');
 
   function spritePick(block) {
     if (!hasMapping()) return null;
@@ -100,6 +101,12 @@
     const cloth = ch.cloths[ci];
     const key = poseNo + '|' + clothNo;
     const lv = d.l == null || d.l === '' ? '1' : String(d.l);
+    if (lv === '-10') {
+      // 小头像使用 graph/020103W + _F，不是普通立绘的身体图。
+      const body = ch.avatars && ch.avatars[key] ? ch.avatars[key] : null;
+      const sheet = ch.avatarSheets && ch.avatarSheets[key] ? ch.avatarSheets[key] : null;
+      return { ch, pose, cloth, poseNo, clothNo, key, lv, body, sheet, pi, ci, small: true };
+    }
     // 缺变体时回退到默认底图；实机缺 U 会直接报错，但预览不应整块消失。
     const vbody = ch.bodyVariants && ch.bodyVariants[key] ? ch.bodyVariants[key][lv] : null;
     const vsheet = ch.sheetVariants && ch.sheetVariants[key] ? ch.sheetVariants[key][lv] : null;
@@ -125,6 +132,7 @@
       sprites,
       spriteOrder: (st.spriteOrder || []).slice(),
       layerOrder: (st.layerOrder || []).slice(),
+      avatar: st.avatar ? Object.assign({}, st.avatar) : null,
       camera: Object.assign({}, st.camera),
       motion: Object.assign({}, st.motion),
       shake: st.shake ? Object.assign({}, st.shake) : null,
@@ -136,6 +144,7 @@
     const bulk = !opts || opts.bulk !== false;
     const st = {
       bg: null, cg: null, cgData: null, msg: 'normal', sprites: {}, spriteOrder: [], layerOrder: [],
+      avatar: null,
       bgm: null, se: null, text: '', speaker: '', screen: null, screenAlpha: 1,
       camera: { x: 0, y: 0, z: 0 }, motion: { x: 0, y: 0, z: 0 }, shake: null,
       snow: null, fog: false, effect: null, eyecatch: null,
@@ -159,7 +168,22 @@
         st.screen = null;
         if (!st.layerOrder.includes('cg')) st.layerOrder.push('cg');
       } else if (b.type === 'bs') {
-        if (d.l === '-10') {
+        if (String(d.l) === '-10') {
+          const pick = spritePick(b);
+          st.avatar = pick && pick.body
+            ? {
+                key: [d.cha, d.pose, d.cloth, d.face].join('|'),
+                cha: d.cha,
+                pose: d.pose,
+                cloth: d.cloth,
+                face: d.face,
+                body: pick.body,
+                entry: pick.body.entry,
+                sheet: pick.sheet,
+                w: pick.body.w,
+                h: pick.body.h,
+              }
+            : null;
           speakerRun = '';
           return;
         }
@@ -241,10 +265,12 @@
           st.sprites = {};
           st.spriteOrder = [];
           st.layerOrder = [];
+          st.avatar = null;
         } else {
           delete st.sprites[d.cha];
           st.spriteOrder = st.spriteOrder.filter((cha) => cha !== String(d.cha));
           st.layerOrder = st.layerOrder.filter((key) => key !== 'sprite:' + String(d.cha));
+          if (st.avatar && String(st.avatar.cha) === String(d.cha)) st.avatar = null;
         }
       } else if (b.type === 'msg') {
         st.msg = d.mode;
@@ -287,6 +313,7 @@
         st.sprites = {};
         st.spriteOrder = [];
         st.layerOrder = [];
+        st.avatar = null;
         st.snow = null;
         st.fog = false;
       } else if (b.type === 'eyecatch') {
@@ -300,6 +327,7 @@
         st.sprites = {};
         st.spriteOrder = [];
         st.layerOrder = [];
+        st.avatar = null;
         st.snow = null;
         st.fog = false;
       } else if (b.type === 'movie') {
@@ -604,12 +632,13 @@
       fog: !!st.fog,
       effect: st.effect || null,
       effectFlash: st.effectFlash || 0,
+      avatar: st.avatar && !boxout ? st.avatar : null,
       message: {
         mode: st.msg,
         speaker: st.speaker || '',
         text: st.text || '',
         boxVisible: !boxout,
-        textVisible: !boxout && !!(st.text || st.speaker),
+        textVisible: !boxout && !!(st.text || st.speaker || st.avatar),
       },
     };
   }
@@ -629,6 +658,13 @@
       if (!m || !m.has()) return { ok: false, text: '项目没有映射表，立绘编号无法解析' };
       const row = m.sprite(d.cha, d.pose, d.cloth);
       if (!row) return { ok: false, text: '映射表没有 立绘 ' + d.cha + '/' + d.pose + '/' + d.cloth };
+      if (String(d.l) === '-10') {
+        const name = row.avatar || pad2(row.cha) + pad2(row.pose) + pad2(row.cloth) + 'W';
+        const hit = window.RES ? window.RES.find(name) : null;
+        return hit
+          ? { ok: true, text: '小头像 立绘 ' + d.cha + '/' + d.pose + '/' + d.cloth + ' → ' + name + ' → ' + hit.archive.file }
+          : { ok: false, text: '小头像 立绘 ' + d.cha + '/' + d.pose + '/' + d.cloth + ' → ' + name + '；归档里没有' };
+      }
       if (!row.body) return { ok: false, text: '映射表 立绘 ' + d.cha + '/' + d.pose + '/' + d.cloth + ' 没有 body' };
       const hit = window.RES ? window.RES.find(row.body) : null;
       return hit

@@ -31,6 +31,13 @@
     ...projectNumberValues('dia', 'size').map((n) => ({ value: n, label: String(n) })),
   ];
 
+  /* 只有连续量（坐标、时长、音量……）才装拖动；编号、槽位、图层这类离散值保持普通输入。 */
+  function fieldScrubs(field, key) {
+    if (!field) return false;
+    if (field.scrub === true) return true;
+    return Array.isArray(field.scrub) && field.scrub.includes(key);
+  }
+
   const TYPES = {
     /* 流程 */
     start: {
@@ -241,9 +248,9 @@
       fields: [
         { key: 'name', label: 'CG', type: 'text', mono: true, list: 'cg', req: true, placeholder: 'KURO_e011a1', full: true },
         { key: 'keep', label: '沿用当前设定', type: 'switch', rerender: true, desc: '不动画面，只换热时长' },
-        { key: 'x', type: 'vector', label: '位置', keys: ['x', 'y'], places: ['x', 'y'], show: (d) => !d.keep },
-        { key: 'zoom', label: '缩放', type: 'number', step: 100, show: (d) => !d.keep, placeholder: '2000 = 1×' },
-        { key: 'time', label: '时长', type: 'number', min: 0, step: 100, unit: 'ms' },
+        { key: 'x', type: 'vector', label: '位置', keys: ['x', 'y'], places: ['x', 'y'], scrub: true, show: (d) => !d.keep },
+        { key: 'zoom', label: '缩放', type: 'number', step: 100, scrub: true, show: (d) => !d.keep, placeholder: '2000 = 1×' },
+        { key: 'time', label: '时长', type: 'number', min: 0, step: 100, unit: 'ms', scrub: true },
       ],
     },
     white: {
@@ -302,7 +309,7 @@
       code: (d) => [dsl('effect', d.no, d.time)],
       fields: [
         { key: 'no', label: '编号', type: 'number', min: 0 },
-        { key: 'time', label: '时长', type: 'number', min: 0, step: 100, unit: 'ms' },
+        { key: 'time', label: '时长', type: 'number', min: 0, step: 100, unit: 'ms', scrub: true },
       ],
     },
 
@@ -329,6 +336,7 @@
           label: '底图分辨率',
           type: 'select',
           group: '底图',
+          rerender: true,
           options: () => [
             { value: '', label: '默认' },
             { value: '-1', label: 'U（-1）' },
@@ -343,6 +351,7 @@
           label: '站位',
           type: 'segmented',
           group: '站位',
+          disabled: (d) => String(d.l) === '-10',
           options: [
             { value: '', label: '无' },
             { value: 'l', label: '左' },
@@ -350,8 +359,8 @@
             { value: 'r', label: '右' },
           ],
         },
-        { key: 'x', type: 'vector', label: '位置', keys: ['x', 'y', 'z'], places: ['x', 'y', 'z'], group: '位置' },
-        { key: 'lyr', label: '图层', type: 'number', min: 0, max: 9, group: '位置' },
+        { key: 'x', type: 'vector', label: '位置', keys: ['x', 'y', 'z'], places: ['x', 'y', 'z'], scrub: true, group: '位置', disabled: (d) => String(d.l) === '-10' },
+        { key: 'lyr', label: '图层', type: 'number', min: 0, max: 9, group: '位置', disabled: (d) => String(d.l) === '-10' },
       ],
     },
     bsfade: {
@@ -396,9 +405,9 @@
           : [dsl('bs_move', d.cha, d.dx, d.dy, d.z, d.time)],
       fields: [
         { key: 'cha', label: '角色', type: 'chaPick' },
-        { key: 'dx', type: 'vector', label: '位移', keys: ['dx', 'dy'], places: ['dx', 'dy'] },
-        { key: 'z', label: 'z', type: 'number', placeholder: '空 = 不改' },
-        { key: 'time', label: '时长', type: 'number', min: 0, step: 100, unit: 'ms' },
+        { key: 'dx', type: 'vector', label: '位移', keys: ['dx', 'dy'], places: ['dx', 'dy'], scrub: true },
+        { key: 'z', label: 'z', type: 'number', placeholder: '空 = 不改', scrub: true },
+        { key: 'time', label: '时长', type: 'number', min: 0, step: 100, unit: 'ms', scrub: true },
       ],
     },
     bs_color: {
@@ -410,7 +419,7 @@
       code: (d) => [dsl('bs_color', d.cha, d.r, d.g, d.b)],
       fields: [
         { key: 'cha', label: '角色', type: 'chaPick' },
-        { key: 'r', type: 'vector', label: 'RGB', keys: ['r', 'g', 'b'], places: ['R', 'G', 'B'], min: 0, max: 255 },
+        { key: 'r', type: 'vector', label: 'RGB', keys: ['r', 'g', 'b'], places: ['R', 'G', 'B'], min: 0, max: 255, scrub: true },
       ],
     },
     bs_ani: {
@@ -446,7 +455,7 @@
       icon: 'volume-x',
       text: (d) => (d.time === '' || d.time == null ? '立即停止' : '淡出 ' + d.time + 'ms'),
       code: (d) => [dsl('bgmstop', d.time)],
-      fields: [{ key: 'time', label: '淡出时长', type: 'number', min: 0, step: 100, unit: 'ms', placeholder: '空 = 立即' }],
+      fields: [{ key: 'time', label: '淡出时长', type: 'number', min: 0, step: 100, unit: 'ms', scrub: true, placeholder: '空 = 立即' }],
     },
     se: {
       label: '音效',
@@ -478,8 +487,8 @@
             { value: 'end', label: '停止' },
           ],
         },
-        { key: 'vol', label: '音量', type: 'number', min: 0, show: (d) => d.mode === 'loop' },
-        { key: 'time', label: '时长', type: 'number', min: 0, step: 100, unit: 'ms', show: (d) => !!d.mode },
+        { key: 'vol', label: '音量', type: 'number', min: 0, show: (d) => d.mode === 'loop', scrub: true },
+        { key: 'time', label: '时长', type: 'number', min: 0, step: 100, unit: 'ms', show: (d) => !!d.mode, scrub: true },
       ],
     },
 
@@ -511,7 +520,7 @@
       meta: (d) => '模式 ' + d.mode + '  幅度 ' + d.width,
       code: (d) => [dsl('shake', d.num, d.mode, d.width)],
       fields: [
-        { key: 'num', type: 'vector', label: '参数', keys: ['num', 'mode', 'width'], places: ['次数', '模式', '幅度'], min: 0 },
+        { key: 'num', type: 'vector', label: '参数', keys: ['num', 'mode', 'width'], places: ['次数', '模式', '幅度'], min: 0, scrub: ['num', 'width'] },
       ],
     },
     motion: {
@@ -522,8 +531,8 @@
       meta: (d) => (d.time ? d.time + 'ms' : ''),
       code: (d) => [dsl('motion', d.x, d.y, d.z, d.time)],
       fields: [
-        { key: 'x', type: 'vector', label: '位置', keys: ['x', 'y', 'z'], places: ['x', 'y', 'z'] },
-        { key: 'time', label: '时长', type: 'number', min: 0, step: 100, unit: 'ms' },
+        { key: 'x', type: 'vector', label: '位置', keys: ['x', 'y', 'z'], places: ['x', 'y', 'z'], scrub: true },
+        { key: 'time', label: '时长', type: 'number', min: 0, step: 100, unit: 'ms', scrub: true },
       ],
     },
     v3d: {
@@ -534,8 +543,8 @@
       meta: (d) => (d.time === '' || d.time == null ? '瞬移' : d.time + 'ms'),
       code: (d) => [dsl('v3d', d.x, d.y, d.z, d.time)],
       fields: [
-        { key: 'x', type: 'vector', label: '位置', keys: ['x', 'y', 'z'], places: ['x', 'y', 'z'] },
-        { key: 'time', label: '时长', type: 'number', min: 0, step: 100, unit: 'ms', placeholder: '空 = 瞬移' },
+        { key: 'x', type: 'vector', label: '位置', keys: ['x', 'y', 'z'], places: ['x', 'y', 'z'], scrub: true },
+        { key: 'time', label: '时长', type: 'number', min: 0, step: 100, unit: 'ms', scrub: true, placeholder: '空 = 瞬移' },
       ],
     },
     snow: {

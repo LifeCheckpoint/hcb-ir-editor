@@ -3,6 +3,9 @@
 # 来源：game.chb 脚本里的 bgload / cgload / cha / bs / bgm / se，以及 graph_bs / graph_bg / graph_vis 条目。
 # bs 是剧本 [bs] 的第一个参数；本作和原版 Sakura 的 cha 编号不同，所以单独写 bs。
 # 角色横向位置由 HZC offsetX 和 base 的 PrimSetOP pivot 推出，不写 view_x。
+# 小头像按 cha/pose/cloth 接 graph/{cha:02}{pose:02}{cloth:02}W + _F；
+# 例：春 基 制服 = 02 + 01 + 00 + W → 020100W / 020100W_F（原始 020001.hzc 是 cha-cloth-pose 排法）。
+# 下面的 avatar / avatar_sheet 是显式写法，没写的行仍会按这个规则自动找。
 # CG05 在 cgload 里但 graph_vis 没有对应文件，保留映射以便编辑器标缺失。
 #
 # 统计：角色 5，立绘 15，背景 18，CG 16，BGM 19，音效 18，语音 266
@@ -16,12 +19,12 @@ character = [
 ]
 
 sprite = [
-  { cha = 2, bs = 2, pose = 1, cloth = 0, pose_name = "基", cloth_name = "制服", body = "CHR_ハル_基_制服U", sheet = "CHR_ハル_基_制服U_表情", faces = 42 },
-  { cha = 2, bs = 2, pose = 2, cloth = 0, pose_name = "喜", cloth_name = "制服", body = "CHR_ハル_喜_制服U", sheet = "CHR_ハル_喜_制服U_表情", faces = 44 },
-  { cha = 2, bs = 2, pose = 3, cloth = 0, pose_name = "悲", cloth_name = "制服", body = "CHR_ハル_悲_制服U", sheet = "CHR_ハル_悲_制服U_表情", faces = 24 },
-  { cha = 2, bs = 2, pose = 1, cloth = 3, pose_name = "基", cloth_name = "魔法少女", body = "CHR_ハル_基_魔法少女U", sheet = "CHR_ハル_基_魔法少女U_表情", faces = 42 },
-  { cha = 2, bs = 2, pose = 2, cloth = 3, pose_name = "喜", cloth_name = "魔法少女", body = "CHR_ハル_喜_魔法少女U", sheet = "CHR_ハル_喜_魔法少女U_表情", faces = 44 },
-  { cha = 2, bs = 2, pose = 3, cloth = 3, pose_name = "悲", cloth_name = "魔法少女", body = "CHR_ハル_悲_魔法少女U", sheet = "CHR_ハル_悲_魔法少女U_表情", faces = 24 },
+  { cha = 2, bs = 2, pose = 1, cloth = 0, pose_name = "基", cloth_name = "制服", body = "CHR_ハル_基_制服U", sheet = "CHR_ハル_基_制服U_表情", faces = 42, avatar = "020100W", avatar_sheet = "020100W_F" },
+  { cha = 2, bs = 2, pose = 2, cloth = 0, pose_name = "喜", cloth_name = "制服", body = "CHR_ハル_喜_制服U", sheet = "CHR_ハル_喜_制服U_表情", faces = 44, avatar = "020200W", avatar_sheet = "020200W_F" },
+  { cha = 2, bs = 2, pose = 3, cloth = 0, pose_name = "悲", cloth_name = "制服", body = "CHR_ハル_悲_制服U", sheet = "CHR_ハル_悲_制服U_表情", faces = 24, avatar = "020300W", avatar_sheet = "020300W_F" },
+  { cha = 2, bs = 2, pose = 1, cloth = 3, pose_name = "基", cloth_name = "魔法少女", body = "CHR_ハル_基_魔法少女U", sheet = "CHR_ハル_基_魔法少女U_表情", faces = 42, avatar = "020103W", avatar_sheet = "020103W_F" },
+  { cha = 2, bs = 2, pose = 2, cloth = 3, pose_name = "喜", cloth_name = "魔法少女", body = "CHR_ハル_喜_魔法少女U", sheet = "CHR_ハル_喜_魔法少女U_表情", faces = 44, avatar = "020203W", avatar_sheet = "020203W_F" },
+  { cha = 2, bs = 2, pose = 3, cloth = 3, pose_name = "悲", cloth_name = "魔法少女", body = "CHR_ハル_悲_魔法少女U", sheet = "CHR_ハル_悲_魔法少女U_表情", faces = 24, avatar = "020303W", avatar_sheet = "020303W_F" },
   { cha = 3, bs = 3, pose = 1, cloth = 0, pose_name = "基", cloth_name = "制服", body = "CHR_落葉_基_制服", sheet = "CHR_落葉_基_制服_表情", faces = 34 },
   { cha = 3, bs = 3, pose = 2, cloth = 0, pose_name = "喜", cloth_name = "制服", body = "CHR_落葉_喜_制服", sheet = "CHR_落葉_喜_制服_表情", faces = 28 },
   { cha = 3, bs = 3, pose = 3, cloth = 0, pose_name = "悲", cloth_name = "制服", body = "CHR_落葉_悲_制服", sheet = "CHR_落葉_悲_制服_表情", faces = 20 },
@@ -30,7 +33,7 @@ sprite = [
   { cha = 4, bs = 4, pose = 3, cloth = 6, pose_name = "悲", cloth_name = "着物", body = "CHR_雪々_悲_着物", sheet = "CHR_雪々_悲_着物_表情", faces = 22 },
   { cha = 14, bs = 14, pose = 1, cloth = 0, pose_name = "基", cloth_name = "制服", body = "CHR_葉月_基_制服", sheet = "CHR_葉月_基_制服_表情", faces = 36 },
   { cha = 9, bs = 9, pose = 1, cloth = 2, pose_name = "基", cloth_name = "車掌服", body = "CHR_ナナ_基_車掌服U", sheet = "CHR_ナナ_基_車掌服U_表情", faces = 44 },
-  { cha = 9, bs = 9, pose = 3, cloth = 2, pose_name = "悲", cloth_name = "車掌服", body = "CHR_ナナ_悲_車掌服U", sheet = "CHR_ナナ_悲_車掌服U_表情", faces = 40 },
+  { cha = 9, bs = 9, pose = 3, cloth = 2, pose_name = "悲", cloth_name = "車掌服", body = "CHR_ナナ_悲_車掌服U", sheet = "CHR_ナナ_悲_車掌服U_表情", faces = 40, avatar = "090302W", avatar_sheet = "090302W_F" },
 ]
 
 bg = [

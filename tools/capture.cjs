@@ -1932,6 +1932,271 @@ app.whenReady().then(async () => {
     })()`);
     console.log(JSON.stringify(info, null, 2));
     console.log('console errors:', errors.length ? errors : 'none');
+  } else if (mode === 'avatar') {
+    const script = process.env.AVATAR_SCRIPT || '[bs,2,1,3,0,-10]\n[dia,（我不会……再祈愿每一个人，都有一个灿烂的、耀眼的、微笑的……盛开的未来。）]';
+    const selectDia = process.env.AVATAR_SELECT !== 'bs';
+    const info = await run(`(async () => {
+      try {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        window.DSL.importText(${JSON.stringify(script)}, { target: 'new', name: 'avatar' });
+        const scan = await window.shell.scanResources(${JSON.stringify(GAME_DIR)});
+        window.RES.setScan(scan);
+        const mapRes = await window.shell.readMapping(${JSON.stringify(MAP_FILE)});
+        window.MAPPING.load(mapRes);
+        window.PROJECT.mappingChanged();
+        await wait(700);
+
+        const bsBlock = document.querySelector('.block[data-type="bs"]');
+        if (!bsBlock) return { error: 'no bs block' };
+        bsBlock.click();
+        await wait(500);
+        const pick = window.spritePick(window.currentBlock().block);
+        const field = (label) => {
+          const lab = [...document.querySelectorAll('#inspector .field__label')].find((n) => n.textContent.trim() === label);
+          return lab ? lab.parentElement : null;
+        };
+        const posField = field('站位');
+        const xField = field('位置');
+        const lyrField = field('图层');
+        const bsField = field('立绘');
+        const disabled = (node) => !!node && [...node.querySelectorAll('input,button,select,textarea')].every((n) => n.disabled);
+        const first = {
+          l: window.currentBlock().block.data.l,
+          pick: pick && pick.body ? {
+            body: pick.body.entry && pick.body.entry.name,
+            sheet: pick.sheet && pick.sheet.entry && pick.sheet.entry.name,
+            w: pick.body.w,
+            h: pick.body.h,
+          } : null,
+          disabled: {
+            pos: disabled(posField),
+            x: disabled(xField),
+            lyr: disabled(lyrField),
+            sprite: disabled(bsField),
+          },
+          posCount: posField ? posField.querySelectorAll('button').length : 0,
+          vectorCount: xField ? xField.querySelectorAll('input').length : 0,
+        };
+        if (!${selectDia}) return { first };
+
+        const diaBlock = [...document.querySelectorAll('.block[data-type="dia"]')].pop();
+        if (!diaBlock) return { error: 'no dia block', first };
+        diaBlock.click();
+        await wait(900);
+        const hit = window.currentBlock();
+        const state = window.stageState(hit.scene, hit.block);
+        const model = window.stageLayers(hit.scene, hit.block, state);
+        const box = document.querySelector('#preview .stage__box');
+        const avatarImg = box && box.querySelector('.stage__avatar');
+        const stageInfo = [...document.querySelectorAll('#preview .stage')].map((s) => {
+          const r = s.getBoundingClientRect();
+          const c = s.querySelector('.stage__canvas');
+          return {
+            cls: s.className,
+            rect: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) },
+            canvas: c ? { w: c.width, h: c.height } : null,
+            boxes: [...s.querySelectorAll('.stage__box')].map((b) => ({
+              cls: b.className,
+              text: b.querySelector('.stage__text') ? b.querySelector('.stage__text').textContent : '',
+              avatar: !!b.querySelector('.stage__avatar'),
+            })),
+          };
+        });
+        let avatarProbe = null;
+        if (state.avatar) {
+          const bodyUrl = await window.RES.thumb(state.avatar.body.entry, state.avatar.w).catch(() => null);
+          const sheetData = state.avatar.sheet
+            ? await window.RES.sheet(state.avatar.sheet.entry, (state.avatar.sheet.cellW || 1) * (state.avatar.sheet.cols || 6)).catch(() => null)
+            : null;
+          avatarProbe = { body: !!bodyUrl, bodyLen: bodyUrl ? bodyUrl.length : 0, sheet: !!(sheetData && sheetData.dataUrl) };
+        }
+        return {
+          first,
+          avatar: state.avatar ? {
+            key: state.avatar.key,
+            w: state.avatar.w,
+            h: state.avatar.h,
+            body: state.avatar.body && state.avatar.body.entry && state.avatar.body.entry.name,
+            sheet: state.avatar.sheet && state.avatar.sheet.entry && state.avatar.sheet.entry.name,
+          } : null,
+          box: box ? {
+            className: box.className,
+            avatar: avatarImg ? { src: avatarImg.getAttribute('src').slice(0, 30), width: avatarImg.getBoundingClientRect().width, height: avatarImg.getBoundingClientRect().height } : null,
+            text: box.querySelector('.stage__text') ? box.querySelector('.stage__text').textContent : '',
+            html: box.innerHTML.slice(0, 260),
+            parent: box.parentElement && box.parentElement.className,
+            sig: box.parentElement && box.parentElement.parentElement && box.parentElement.parentElement.__messageSig,
+          } : null,
+          avatarState: state.avatar ? { face: state.avatar.face, cha: state.avatar.cha } : null,
+          state: { text: state.text, msg: state.msg, speaker: state.speaker, avatar: !!state.avatar },
+          avatarEntries: state.avatar ? { body: state.avatar.body && state.avatar.body.entry, sheet: state.avatar.sheet && state.avatar.sheet.entry } : null,
+          avatarProbe,
+          model: { avatar: !!model.avatar, message: model.message, avatarSrc: !!model.avatarSrc },
+          stageInfo,
+        };
+      } catch (err) {
+        return { error: String((err && err.message) || err), stack: err && err.stack };
+      }
+    })()`);
+    console.log(JSON.stringify(info, null, 2));
+    console.log('console errors:', errors.length ? errors : 'none');
+  } else if (mode === 'scrub') {
+    const info = await run(`(async () => {
+      try {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const out = {};
+        window.DSL.importFile(${JSON.stringify(FIXTURE)});
+        await wait(500);
+        // 编号类字段（语音编号）保持普通输入，不装拖动
+        const chaBlock = document.querySelector('.block[data-type="cha"]');
+        if (chaBlock) {
+          chaBlock.click();
+          await wait(220);
+          const voice = document.querySelector('#inspector input[type="number"]');
+          out.voiceClass = voice ? voice.className : '';
+          out.voiceCursor = voice ? getComputedStyle(voice).cursor : '';
+        }
+        const target = document.querySelector('.block[data-type="bs"]');
+        if (!target) return { error: 'no bs block' };
+        target.click();
+        await wait(300);
+        const inputs = [...document.querySelectorAll('#inspector .field__vector input')];
+        if (inputs.length < 3) return { error: 'vector inputs: ' + inputs.length };
+        const input = inputs[0];
+        const rect = input.getBoundingClientRect();
+        const cx = rect.left + Math.min(40, rect.width / 2);
+        const cy = rect.top + rect.height / 2;
+        const fire = (type, dx, ctrl) => {
+          const up = type === 'pointerup' || type === 'pointercancel';
+          const ev = new PointerEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+            pointerId: 7,
+            pointerType: 'mouse',
+            isPrimary: true,
+            button: type === 'pointerdown' ? 0 : -1,
+            buttons: up ? 0 : 1,
+            clientX: cx + dx,
+            clientY: cy,
+            ctrlKey: !!ctrl,
+          });
+          (type === 'pointerdown' ? input : window).dispatchEvent(ev);
+        };
+        const drag = async (dx, ctrl) => {
+          fire('pointerdown', 0, false);
+          await wait(20);
+          fire('pointermove', dx, ctrl);
+          await wait(80);
+          fire('pointerup', dx, ctrl);
+          await wait(120);
+        };
+        out.initial = inputs.map((i) => i.value);
+        out.cursor = getComputedStyle(input).cursor;
+
+        // 只有鼠标不动地点一下才进入编辑
+        fire('pointerdown', 0, false);
+        out.focusedOnDown = document.activeElement === input;
+        fire('pointerup', 0, false);
+        await wait(80);
+        out.focusedAfterClick = document.activeElement === input;
+
+        // 编辑中的拖动是原生选字，不能改数值
+        fire('pointerdown', 0, false);
+        fire('pointermove', 47, false);
+        fire('pointerup', 47, false);
+        await wait(80);
+        out.editDragValue = input.value;
+        out.editDragFocused = document.activeElement === input;
+        input.blur();
+        await wait(60);
+        out.blurred = document.activeElement !== input;
+
+        await drag(47, false);
+        out.afterDrag = input.value;
+        out.dataAfterDrag = window.currentBlock().block.data.x;
+        out.focusedAfterDrag = document.activeElement === input;
+        await drag(47, true);
+        out.afterCtrlDrag = input.value;
+        out.dataAfterCtrl = window.currentBlock().block.data.x;
+        await drag(-100, false);
+        out.afterDragBack = input.value;
+        out.dataAfterDragBack = window.currentBlock().block.data.x;
+        fire('pointerdown', 0, false);
+        fire('pointerup', 0, false);
+        out.focused = document.activeElement === input;
+        document.execCommand('insertText', false, '5');
+        await wait(100);
+        out.afterType = input.value;
+        out.dataAfterType = window.currentBlock().block.data.x;
+        out.code = document.querySelector('.inspector-code')?.textContent || '';
+        out.scrubClass = input.className;
+        out.bodyScrubbing = document.body.classList.contains('is-scrubbing');
+        // 多选批量改：拖动一次应写回两个块，change 后参数栏重建
+        const all = [...document.querySelectorAll('.block[data-type="bs"]')];
+        if (all.length > 1) {
+          all[0].click();
+          await wait(120);
+          all[1].dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
+          await wait(220);
+          const multi = document.querySelector('#inspector .field__vector input');
+          out.multiCount = state.selectedIds.length;
+          if (multi) {
+            const mr = multi.getBoundingClientRect();
+            const mx = mr.left + Math.min(40, mr.width / 2);
+            const my = mr.top + mr.height / 2;
+            const mfire = (type, dx) => {
+              const up = type === 'pointerup';
+              const ev = new PointerEvent(type, {
+                bubbles: true,
+                cancelable: true,
+                composed: true,
+                pointerId: 9,
+                pointerType: 'mouse',
+                isPrimary: true,
+                button: type === 'pointerdown' ? 0 : -1,
+                buttons: up ? 0 : 1,
+                clientX: mx + dx,
+                clientY: my,
+              });
+              (type === 'pointerdown' ? multi : window).dispatchEvent(ev);
+            };
+            mfire('pointerdown', 0);
+            await wait(20);
+            mfire('pointermove', 10);
+            await wait(80);
+            mfire('pointerup', 10);
+            await wait(220);
+            out.multiValues = state.selectedIds.map((id) => {
+              const h = listOfBlock(id);
+              const b = h && h.list.find((x) => x.id === id);
+              return b && b.data ? b.data.x : null;
+            });
+            out.multiInputValue = document.querySelector('#inspector .field__vector input')?.value;
+          }
+          all[0].click();
+          await wait(150);
+          const lyrLabel = [...document.querySelectorAll('#inspector .field__label')].find((n) => n.textContent.trim() === '图层');
+          const lyrInput = lyrLabel ? lyrLabel.parentElement.querySelector('input[type="number"]') : null;
+          out.lyrClass = lyrInput ? lyrInput.className : '';
+          out.lyrCursor = lyrInput ? getComputedStyle(lyrInput).cursor : '';
+        }
+        return out;
+      } catch (err) {
+        return { error: String((err && err.message) || err), stack: err && err.stack };
+      }
+    })()`);
+    console.log(JSON.stringify(info, null, 2));
+    console.log('console errors:', errors.length ? errors : 'none');
+    if (Array.isArray(info.initial)) {
+      await run(`(() => {
+        const i = document.querySelector('#inspector .field__vector input');
+        if (!i) return;
+        i.value = ${JSON.stringify(String(info.initial[0]))};
+        i.dispatchEvent(new Event('input', { bubbles: true }));
+      })()`);
+      await forceHover('#inspector .field__vector input');
+    }
   } else if (mode === 'm1') {
     const m1Case = process.env.M1_CASE || 'baseline';
     const scripts = {

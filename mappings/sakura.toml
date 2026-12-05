@@ -6,6 +6,7 @@
 # 背景默认 _000；没有 _000 的取第一个变体；a7 差分写成 bg.variants 内联表。
 # 差分分支里 a9/a10=100 的时段/天气版本没有并入：那需要额外参数，DSL 的 diff 只选默认分支。
 # CG 来自 cg_loaded.txt；BGM / 音效按归档条目全量列出；voice 段留给人工/agent 补。
+# 小头像按 cha/pose/cloth 自动接 graph/{cha:02}{pose:02}{cloth:02}W + _F；需要覆盖时行内写 avatar / avatar_sheet。
 #
 # 统计：角色 24，立绘 99，背景 62，CG 238，BGM 70，音效 304
 
